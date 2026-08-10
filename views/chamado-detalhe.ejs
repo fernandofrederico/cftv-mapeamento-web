@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= titulo %> | CFTV Mapeamento</title>
+  <link rel="stylesheet" href="/css/app-shell.css?v=<%= assetVersion %>">
+</head>
+<body>
+  <div class="app-shell">
+    <%- include('partials/sidebar', { active: 'chamados', usuario: usuario }) %>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">
+            <a href="/chamados" style="color:inherit;">← Chamados</a>
+          </p>
+          <h1>#<%= chamado.id %> — <%= chamado.titulo %></h1>
+        </div>
+      </header>
+
+      <div class="content">
+        <div class="chamado-detalhe-grid">
+          <div>
+            <div class="table-card" style="padding:20px;margin-bottom:18px;">
+              <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+                <span class="tag-tipo tag-<%= chamado.tipo %>"><%= chamado.tipo === 'preventiva' ? 'Preventiva' : 'Conserto' %></span>
+                <span class="tag-status tag-status-<%= chamado.status %>"><%= chamado.status_rotulo %></span>
+                <span class="tag-prioridade tag-prioridade-<%= chamado.prioridade %>"><%= chamado.prioridade_rotulo %></span>
+              </div>
+
+              <dl class="caixa-modal-details">
+                <div>
+                  <dt>Equipamento</dt>
+                  <dd><%= chamado.equipamento %></dd>
+                </div>
+                <div>
+                  <dt>Aberto por</dt>
+                  <dd><%= chamado.aberto_por_nome || '—' %></dd>
+                </div>
+                <div>
+                  <dt>Responsável</dt>
+                  <dd><%= chamado.responsavel_nome || 'Não atribuído' %></dd>
+                </div>
+                <div>
+                  <dt>Aberto em</dt>
+                  <dd><%= new Date(chamado.criado_em).toLocaleString('pt-BR') %></dd>
+                </div>
+                <% if (chamado.data_prevista) { %>
+                  <div>
+                    <dt>Data prevista</dt>
+                    <dd><%= new Date(chamado.data_prevista).toLocaleDateString('pt-BR') %></dd>
+                  </div>
+                <% } %>
+                <% if (chamado.data_conclusao) { %>
+                  <div>
+                    <dt>Concluído em</dt>
+                    <dd><%= new Date(chamado.data_conclusao).toLocaleString('pt-BR') %></dd>
+                  </div>
+                <% } %>
+              </dl>
+
+              <% if (chamado.descricao) { %>
+                <p style="margin-top:16px;color:#3a5568;white-space:pre-wrap;"><%= chamado.descricao %></p>
+              <% } %>
+
+              <% if (chamado.solucao) { %>
+                <div style="margin-top:16px;padding:12px;background:#e7f7ee;border:1px solid #bfe6cf;border-radius:8px;">
+                  <strong style="color:#248a50;font-size:13px;">Solução registrada</strong>
+                  <p style="margin:6px 0 0;color:#2c5c40;white-space:pre-wrap;"><%= chamado.solucao %></p>
+                </div>
+              <% } %>
+            </div>
+
+            <div class="table-card" style="padding:20px;">
+              <h3 style="margin:0 0 14px;">Histórico</h3>
+              <div class="timeline">
+                <% historico.forEach((h) => { %>
+                  <div class="timeline-item timeline-<%= h.tipo_evento %>">
+                    <div class="timeline-ponto"></div>
+                    <div class="timeline-conteudo">
+                      <p><%= h.descricao %></p>
+                      <span><%= h.autor_nome || 'Sistema' %> · <%= new Date(h.criado_em).toLocaleString('pt-BR') %></span>
+                    </div>
+                  </div>
+                <% }); %>
+              </div>
+
+              <% if (usuario.perfil === 'administrador') { %>
+                <form method="post" action="/chamados/<%= chamado.id %>/comentario" style="margin-top:16px;display:flex;gap:8px;">
+                  <input name="comentario" type="text" placeholder="Adicionar comentário..." required style="flex:1;min-height:40px;border-radius:8px;border:1px solid #cbd8e1;padding:0 12px;">
+                  <button type="submit" class="btn secondary">Comentar</button>
+                </form>
+              <% } %>
+            </div>
+          </div>
+
+          <aside>
+            <% if (usuario.perfil === 'administrador' && chamado.status !== 'resolvido' && chamado.status !== 'cancelado') { %>
+              <div class="table-card" style="padding:18px;margin-bottom:18px;">
+                <h3 style="margin:0 0 12px;">Atualizar status</h3>
+                <form method="post" action="/chamados/<%= chamado.id %>/status" style="display:flex;flex-direction:column;gap:10px;">
+                  <select name="status">
+                    <option value="aberto" <%= chamado.status === 'aberto' ? 'selected' : '' %>>Aberto</option>
+                    <option value="em_andamento" <%= chamado.status === 'em_andamento' ? 'selected' : '' %>>Em andamento</option>
+                    <option value="resolvido">Resolvido</option>
+                    <option value="cancelado">Cancelado</option>
+                  </select>
+                  <input name="responsavel_nome" type="text" placeholder="Atribuir responsável (opcional)" value="<%= chamado.responsavel_nome || '' %>">
+                  <textarea name="solucao" rows="3" placeholder="Solução (se for marcar como resolvido)"></textarea>
+                  <button type="submit" class="btn primary" style="width:100%;justify-content:center;">Salvar</button>
+                </form>
+              </div>
+            <% } %>
+
+            <% if (outrosDoEquipamento.length > 0) { %>
+              <div class="table-card" style="padding:18px;">
+                <h3 style="margin:0 0 4px;">⚠ Histórico deste equipamento</h3>
+                <p style="font-size:12px;color:#8a99a5;margin:0 0 12px;">
+                  <%= outrosDoEquipamento.length %> outro(s) chamado(s) para o mesmo equipamento
+                </p>
+                <% outrosDoEquipamento.forEach((o) => { %>
+                  <a href="/chamados/<%= o.id %>" style="display:block;padding:8px 0;border-top:1px solid #eef1f4;font-size:13px;color:#29485f;text-decoration:none;">
+                    #<%= o.id %> — <%= o.titulo %>
+                    <span class="tag-status tag-status-<%= o.status %>" style="margin-left:6px;"><%= o.status %></span>
+                  </a>
+                <% }); %>
+              </div>
+            <% } %>
+          </aside>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

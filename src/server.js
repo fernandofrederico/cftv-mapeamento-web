@@ -16,6 +16,7 @@ const diagramaRoutes = require('./routes/diagrama');
 const camerasRoutes = require('./routes/cameras');
 const documentosRoutes = require('./routes/documentos');
 const perfilRoutes = require('./routes/perfil');
+const chamadosRoutes = require('./routes/chamados');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -88,6 +89,7 @@ app.use(diagramaRoutes);
 app.use(camerasRoutes);
 app.use(documentosRoutes);
 app.use(perfilRoutes);
+app.use(chamadosRoutes);
 
 app.use((req, res) => {
   res.status(404).send('Página não encontrada.');

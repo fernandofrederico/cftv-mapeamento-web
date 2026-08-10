@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= titulo %> | CFTV Mapeamento</title>
+  <link rel="stylesheet" href="/css/app-shell.css?v=<%= assetVersion %>">
+</head>
+<body>
+  <div class="app-shell">
+    <%- include('partials/sidebar', { active: 'chamados', usuario: usuario }) %>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Manutenção</p>
+          <h1>Novo chamado</h1>
+        </div>
+      </header>
+
+      <div class="content">
+        <div class="table-card" style="padding:24px;max-width:640px;">
+          <% if (erro) { %>
+            <div class="alert-error" style="margin-bottom:16px;padding:12px;border-radius:8px;background:#fff0f0;color:#9c3030;border:1px solid #e6b7b7;font-size:13px;">
+              <%= erro %>
+            </div>
+          <% } %>
+
+          <form method="post" action="/chamados" id="formNovoChamado" style="display:flex;flex-direction:column;gap:16px;">
+            <div class="form-group">
+              <label>Tipo de chamado</label>
+              <div class="tipo-opcoes">
+                <label class="tipo-opcao">
+                  <input type="radio" name="tipo" value="conserto" checked>
+                  🔧 Conserto (algo quebrou)
+                </label>
+                <label class="tipo-opcao">
+                  <input type="radio" name="tipo" value="preventiva">
+                  ◷ Manutenção preventiva
+                </label>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="titulo">Título</label>
+              <input id="titulo" name="titulo" type="text" required placeholder="Ex: Câmera sem sinal">
+            </div>
+
+            <div class="form-group">
+              <label for="descricao">Descrição do problema</label>
+              <textarea id="descricao" name="descricao" rows="4" placeholder="Detalhe o que está acontecendo..."></textarea>
+            </div>
+
+            <div class="form-group">
+              <label>Equipamento relacionado</label>
+              <div class="tipo-opcoes">
+                <label class="tipo-opcao">
+                  <input type="radio" name="equipamento_tipo" value="caixa" checked onchange="atualizarCamposEquipamento()">
+                  Caixa técnica
+                </label>
+                <label class="tipo-opcao">
+                  <input type="radio" name="equipamento_tipo" value="camera" onchange="atualizarCamposEquipamento()">
+                  Câmera
+                </label>
+                <label class="tipo-opcao">
+                  <input type="radio" name="equipamento_tipo" value="outro" onchange="atualizarCamposEquipamento()">
+                  Outro
+                </label>
+              </div>
+            </div>
+
+            <div class="form-group" id="campoCaixa">
+              <label for="caixa_id">Qual caixa</label>
+              <select id="caixa_id" name="caixa_id">
+                <% caixas.forEach((c) => { %>
+                  <option value="<%= c.id %>"><%= c.codigo %></option>
+                <% }); %>
+              </select>
+            </div>
+
+            <div class="form-group hidden" id="campoCamera">
+              <label for="camera_id">Qual câmera</label>
+              <select id="camera_id" name="camera_id">
+                <% cameras.forEach((cam) => { %>
+                  <option value="<%= cam.id %>"><%= cam.caixa_codigo %> — <%= cam.numero || cam.nome || ('câmera #' + cam.id) %></option>
+                <% }); %>
+              </select>
+            </div>
+
+            <div class="form-group hidden" id="campoOutro">
+              <label for="equipamento_outro">Descreva o equipamento</label>
+              <input id="equipamento_outro" name="equipamento_outro" type="text" placeholder="Ex: Nobreak do rack principal">
+            </div>
+
+            <div class="form-group">
+              <label for="prioridade">Prioridade</label>
+              <select id="prioridade" name="prioridade">
+                <option value="baixa">Baixa</option>
+                <option value="media" selected>Média</option>
+                <option value="alta">Alta</option>
+                <option value="urgente">Urgente</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="data_prevista">Data prevista (opcional — útil para preventivas)</label>
+              <input id="data_prevista" name="data_prevista" type="date">
+            </div>
+
+            <div class="form-group">
+              <label for="responsavel_nome">Responsável (opcional)</label>
+              <input id="responsavel_nome" name="responsavel_nome" type="text" placeholder="Quem vai atender">
+            </div>
+
+            <button type="submit" class="btn primary" style="width:100%;justify-content:center;">Abrir chamado</button>
+          </form>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    function atualizarCamposEquipamento() {
+      const tipo = document.querySelector('input[name="equipamento_tipo"]:checked').value;
+      document.getElementById('campoCaixa').classList.toggle('hidden', tipo !== 'caixa');
+      document.getElementById('campoCamera').classList.toggle('hidden', tipo !== 'camera');
+      document.getElementById('campoOutro').classList.toggle('hidden', tipo !== 'outro');
+    }
+  </script>
+</body>
+</html>

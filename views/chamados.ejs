@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= titulo %> | CFTV Mapeamento</title>
+  <link rel="stylesheet" href="/css/app-shell.css?v=<%= assetVersion %>">
+</head>
+<body>
+  <div class="app-shell">
+    <%- include('partials/sidebar', { active: 'chamados', usuario: usuario }) %>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Manutenção</p>
+          <h1>Chamados</h1>
+        </div>
+        <% if (usuario.perfil === 'administrador') { %>
+          <a href="/chamados/novo" class="btn primary" style="margin-left:auto;">+ Novo chamado</a>
+        <% } %>
+      </header>
+
+      <div class="content">
+        <% if (erro) { %>
+          <div class="alert-error" style="margin:14px 0;padding:12px;border-radius:8px;background:#fff0f0;color:#9c3030;border:1px solid #e6b7b7;font-size:13px;">
+            <%= erro %>
+          </div>
+        <% } %>
+
+        <section class="stat-cards" aria-label="Indicadores de chamados">
+          <article class="stat-card">
+            <span class="stat-icon amber" aria-hidden="true">●</span>
+            <div>
+              <strong><%= indicadores.abertos %></strong>
+              <span>Chamados abertos</span>
+            </div>
+          </article>
+          <article class="stat-card">
+            <span class="stat-icon blue" aria-hidden="true">◐</span>
+            <div>
+              <strong><%= indicadores.emAndamento %></strong>
+              <span>Em andamento</span>
+            </div>
+          </article>
+          <article class="stat-card">
+            <span class="stat-icon green" aria-hidden="true">✓</span>
+            <div>
+              <strong><%= indicadores.resolvidos %></strong>
+              <span>Resolvidos</span>
+            </div>
+          </article>
+          <article class="stat-card">
+            <span class="stat-icon purple" aria-hidden="true">◷</span>
+            <div>
+              <strong><%= indicadores.preventivasPendentes %></strong>
+              <span>Preventivas pendentes</span>
+            </div>
+          </article>
+        </section>
+
+        <% if (recorrentes.length > 0) { %>
+          <section class="recorrentes-card">
+            <h3>⚠ Equipamentos com problemas recorrentes</h3>
+            <p>Equipamentos com mais de um chamado registrado — candidatos a revisão mais profunda ou troca.</p>
+            <div class="recorrentes-grid">
+              <% recorrentes.forEach((r) => { %>
+                <div class="recorrente-item">
+                  <strong><%= r.equipamento %></strong>
+                  <span><%= r.total %> chamados <% if (r.consertos > 0) { %>(<%= r.consertos %> de conserto)<% } %></span>
+                </div>
+              <% }); %>
+            </div>
+          </section>
+        <% } %>
+
+        <form method="get" action="/chamados" class="filtros-chamados">
+          <select name="status" onchange="this.form.submit()">
+            <option value="">Todos os status</option>
+            <option value="aberto" <%= filtroStatus === 'aberto' ? 'selected' : '' %>>Aberto</option>
+            <option value="em_andamento" <%= filtroStatus === 'em_andamento' ? 'selected' : '' %>>Em andamento</option>
+            <option value="resolvido" <%= filtroStatus === 'resolvido' ? 'selected' : '' %>>Resolvido</option>
+            <option value="cancelado" <%= filtroStatus === 'cancelado' ? 'selected' : '' %>>Cancelado</option>
+          </select>
+          <select name="tipo" onchange="this.form.submit()">
+            <option value="">Todos os tipos</option>
+            <option value="conserto" <%= filtroTipo === 'conserto' ? 'selected' : '' %>>Conserto</option>
+            <option value="preventiva" <%= filtroTipo === 'preventiva' ? 'selected' : '' %>>Preventiva</option>
+          </select>
+          <% if (filtroStatus || filtroTipo) { %>
+            <a href="/chamados" class="btn secondary">Limpar filtros</a>
+          <% } %>
+        </form>
+
+        <% if (chamados.length === 0) { %>
+          <div class="empty-state">
+            <h3>Nenhum chamado encontrado</h3>
+            <p>Ajuste os filtros ou cadastre um novo chamado.</p>
+          </div>
+        <% } else { %>
+          <div class="table-card">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Tipo</th>
+                  <th>Título</th>
+                  <th>Equipamento</th>
+                  <th>Prioridade</th>
+                  <th>Status</th>
+                  <th>Aberto em</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% chamados.forEach((c) => { %>
+                  <tr class="linha-chamado" onclick="window.location='/chamados/<%= c.id %>'">
+                    <td>#<%= c.id %></td>
+                    <td>
+                      <span class="tag-tipo tag-<%= c.tipo %>"><%= c.tipo === 'preventiva' ? 'Preventiva' : 'Conserto' %></span>
+                    </td>
+                    <td><%= c.titulo %></td>
+                    <td><%= c.equipamento %></td>
+                    <td>
+                      <span class="tag-prioridade tag-prioridade-<%= c.prioridade %>"><%= c.prioridade_rotulo %></span>
+                    </td>
+                    <td>
+                      <span class="tag-status tag-status-<%= c.status %>"><%= c.status_rotulo %></span>
+                    </td>
+                    <td><%= new Date(c.criado_em).toLocaleDateString('pt-BR') %></td>
+                  </tr>
+                <% }); %>
+              </tbody>
+            </table>
+          </div>
+        <% } %>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
