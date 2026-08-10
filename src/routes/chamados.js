@@ -191,6 +191,13 @@ router.post('/chamados', requireAdmin, async (req, res, next) => {
     const dataPrevista = req.body.data_prevista || null;
     const responsavelNome = String(req.body.responsavel_nome || '').trim() || null;
 
+    const jaConcluido = req.body.ja_concluido === 'on';
+    const solucao = jaConcluido ? String(req.body.solucao || '').trim() || null : null;
+    const dataConclusao = jaConcluido
+      ? (req.body.data_conclusao ? new Date(`${req.body.data_conclusao}T12:00:00`) : new Date())
+      : null;
+    const statusInicial = jaConcluido ? 'resolvido' : 'aberto';
+
     if (!titulo) {
       const pool = getDatabasePool();
       const { caixas, cameras } = await buscarListasDeApoio(pool);
@@ -211,19 +218,23 @@ router.post('/chamados', requireAdmin, async (req, res, next) => {
       `INSERT INTO chamados
          (tipo, titulo, descricao, caixa_id, camera_id, equipamento_outro,
           prioridade, data_prevista, responsavel_nome,
-          aberto_por_nome, aberto_por_email)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          aberto_por_nome, aberto_por_email, status, solucao, data_conclusao)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         tipo, titulo, descricao, caixaId, cameraId, equipamentoOutro,
         prioridade, dataPrevista, responsavelNome,
-        ator.nome, ator.email,
+        ator.nome, ator.email, statusInicial, solucao, dataConclusao,
       ]
     );
 
+    const descricaoEventoInicial = jaConcluido
+      ? `Manutenção registrada já como concluída.${solucao ? ` Solução: ${solucao}` : ''}`
+      : 'Chamado aberto.';
+
     await pool.query(
       `INSERT INTO chamados_historico (chamado_id, tipo_evento, descricao, autor_nome, autor_email)
-       VALUES (?, 'criacao', 'Chamado aberto.', ?, ?)`,
-      [resultado.insertId, ator.nome, ator.email]
+       VALUES (?, 'criacao', ?, ?, ?)`,
+      [resultado.insertId, descricaoEventoInicial, ator.nome, ator.email]
     );
 
     return res.redirect(`/chamados/${resultado.insertId}`);

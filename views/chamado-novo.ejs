@@ -82,7 +82,7 @@
               <label for="camera_id">Qual câmera</label>
               <select id="camera_id" name="camera_id">
                 <% cameras.forEach((cam) => { %>
-                  <option value="<%= cam.id %>"><%= cam.caixa_codigo %> — <%= cam.numero || cam.nome || ('câmera #' + cam.id) %></option>
+                  <option value="<%= cam.id %>"><%= cam.caixa_codigo %> — <%= [cam.numero, cam.nome].filter(Boolean).join(' · ') || ('câmera #' + cam.id) %></option>
                 <% }); %>
               </select>
             </div>
@@ -112,7 +112,26 @@
               <input id="responsavel_nome" name="responsavel_nome" type="text" placeholder="Quem vai atender">
             </div>
 
-            <button type="submit" class="btn primary" style="width:100%;justify-content:center;">Abrir chamado</button>
+            <hr style="border:0;border-top:1px solid #e5eaee;">
+
+            <div class="form-group">
+              <label class="tipo-opcao" style="width:fit-content;font-weight:700;">
+                <input type="checkbox" id="ja_concluido" name="ja_concluido" onchange="atualizarCamposConclusao()">
+                ✓ Já foi concluído (registrar uma manutenção já feita)
+              </label>
+            </div>
+
+            <div class="form-group hidden" id="campoSolucao">
+              <label for="solucao">O que foi feito</label>
+              <textarea id="solucao" name="solucao" rows="3" placeholder="Descreva a solução aplicada..."></textarea>
+            </div>
+
+            <div class="form-group hidden" id="campoDataConclusao">
+              <label for="data_conclusao">Data em que foi feito</label>
+              <input id="data_conclusao" name="data_conclusao" type="date">
+            </div>
+
+            <button type="submit" class="btn primary" id="botaoEnviarChamado" style="width:100%;justify-content:center;">Abrir chamado</button>
           </form>
         </div>
       </div>
@@ -125,6 +144,15 @@
       document.getElementById('campoCaixa').classList.toggle('hidden', tipo !== 'caixa');
       document.getElementById('campoCamera').classList.toggle('hidden', tipo !== 'camera');
       document.getElementById('campoOutro').classList.toggle('hidden', tipo !== 'outro');
+    }
+
+    function atualizarCamposConclusao() {
+      const concluido = document.getElementById('ja_concluido').checked;
+      document.getElementById('campoSolucao').classList.toggle('hidden', !concluido);
+      document.getElementById('campoDataConclusao').classList.toggle('hidden', !concluido);
+      document.getElementById('botaoEnviarChamado').textContent = concluido
+        ? 'Registrar manutenção concluída'
+        : 'Abrir chamado';
     }
   </script>
 </body>
