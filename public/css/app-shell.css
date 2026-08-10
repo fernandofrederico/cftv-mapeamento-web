@@ -1387,3 +1387,70 @@ tbody tr:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* Listas de seleção múltipla (chamados) */
+.dica-opcional {
+  font-weight: 500;
+  color: #8a99a5;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.filtro-lista {
+  min-height: 38px !important;
+  margin-bottom: 6px;
+}
+
+.lista-selecionavel {
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid #cbd8e1;
+  border-radius: 9px;
+  background: #f8fafc;
+  padding: 6px;
+}
+
+.item-selecionavel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #29485f;
+  cursor: pointer;
+}
+
+.item-selecionavel:hover {
+  background: #eef2f5;
+}
+
+.item-selecionavel input {
+  min-height: auto;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--azul-primario);
+}
+
+.contador-selecionados {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--azul-primario);
+  margin-top: 6px;
+}
+
+.lista-equipamentos-chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip-equipamento {
+  background: #eef2f5;
+  color: #29485f;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}

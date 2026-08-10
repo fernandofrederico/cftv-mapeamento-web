@@ -52,43 +52,34 @@
             </div>
 
             <div class="form-group">
-              <label>Equipamento relacionado</label>
-              <div class="tipo-opcoes">
-                <label class="tipo-opcao">
-                  <input type="radio" name="equipamento_tipo" value="caixa" checked onchange="atualizarCamposEquipamento()">
-                  Caixa técnica
-                </label>
-                <label class="tipo-opcao">
-                  <input type="radio" name="equipamento_tipo" value="camera" onchange="atualizarCamposEquipamento()">
-                  Câmera
-                </label>
-                <label class="tipo-opcao">
-                  <input type="radio" name="equipamento_tipo" value="outro" onchange="atualizarCamposEquipamento()">
-                  Outro
-                </label>
+              <label>Caixas técnicas afetadas <span class="dica-opcional">(opcional — pode marcar mais de uma)</span></label>
+              <input type="text" class="filtro-lista" placeholder="Buscar caixa..." oninput="filtrarLista(this, 'listaCaixas')">
+              <div class="lista-selecionavel" id="listaCaixas">
+                <% caixas.forEach((c) => { %>
+                  <label class="item-selecionavel">
+                    <input type="checkbox" name="caixa_ids" value="<%= c.id %>">
+                    <%= c.codigo %>
+                  </label>
+                <% }); %>
               </div>
             </div>
 
-            <div class="form-group" id="campoCaixa">
-              <label for="caixa_id">Qual caixa</label>
-              <select id="caixa_id" name="caixa_id">
-                <% caixas.forEach((c) => { %>
-                  <option value="<%= c.id %>"><%= c.codigo %></option>
-                <% }); %>
-              </select>
-            </div>
-
-            <div class="form-group hidden" id="campoCamera">
-              <label for="camera_id">Qual câmera</label>
-              <select id="camera_id" name="camera_id">
+            <div class="form-group">
+              <label>Câmeras afetadas <span class="dica-opcional">(opcional — pode marcar várias, ex: 10 câmeras de uma vez)</span></label>
+              <input type="text" class="filtro-lista" placeholder="Buscar câmera por caixa, número ou nome..." oninput="filtrarLista(this, 'listaCameras')">
+              <div class="lista-selecionavel" id="listaCameras">
                 <% cameras.forEach((cam) => { %>
-                  <option value="<%= cam.id %>"><%= cam.caixa_codigo %> — <%= [cam.numero, cam.nome].filter(Boolean).join(' · ') || ('câmera #' + cam.id) %></option>
+                  <label class="item-selecionavel">
+                    <input type="checkbox" name="camera_ids" value="<%= cam.id %>">
+                    <%= cam.caixa_codigo %> — <%= [cam.numero, cam.nome].filter(Boolean).join(' · ') || ('câmera #' + cam.id) %>
+                  </label>
                 <% }); %>
-              </select>
+              </div>
+              <div id="contadorCameras" class="contador-selecionados"></div>
             </div>
 
-            <div class="form-group hidden" id="campoOutro">
-              <label for="equipamento_outro">Descreva o equipamento</label>
+            <div class="form-group">
+              <label for="equipamento_outro">Outro equipamento <span class="dica-opcional">(opcional)</span></label>
               <input id="equipamento_outro" name="equipamento_outro" type="text" placeholder="Ex: Nobreak do rack principal">
             </div>
 
@@ -139,12 +130,20 @@
   </div>
 
   <script>
-    function atualizarCamposEquipamento() {
-      const tipo = document.querySelector('input[name="equipamento_tipo"]:checked').value;
-      document.getElementById('campoCaixa').classList.toggle('hidden', tipo !== 'caixa');
-      document.getElementById('campoCamera').classList.toggle('hidden', tipo !== 'camera');
-      document.getElementById('campoOutro').classList.toggle('hidden', tipo !== 'outro');
+    function filtrarLista(input, containerId) {
+      const termo = input.value.toLowerCase();
+      document.querySelectorAll('#' + containerId + ' .item-selecionavel').forEach((item) => {
+        item.style.display = item.textContent.toLowerCase().includes(termo) ? '' : 'none';
+      });
     }
+
+    function atualizarContadorCameras() {
+      const total = document.querySelectorAll('#listaCameras input[type="checkbox"]:checked').length;
+      const contador = document.getElementById('contadorCameras');
+      contador.textContent = total > 0 ? `${total} câmera(s) selecionada(s)` : '';
+    }
+
+    document.getElementById('listaCameras').addEventListener('change', atualizarContadorCameras);
 
     function atualizarCamposConclusao() {
       const concluido = document.getElementById('ja_concluido').checked;

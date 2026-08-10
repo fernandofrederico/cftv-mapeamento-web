@@ -30,11 +30,21 @@
                 <span class="tag-prioridade tag-prioridade-<%= chamado.prioridade %>"><%= chamado.prioridade_rotulo %></span>
               </div>
 
-              <dl class="caixa-modal-details">
-                <div>
-                  <dt>Equipamento</dt>
-                  <dd><%= chamado.equipamento %></dd>
+              <div style="margin-bottom:16px;">
+                <dt style="font-size:11px;text-transform:uppercase;letter-spacing:0.4px;color:#7c8b98;font-weight:700;margin-bottom:6px;">
+                  Equipamentos afetados (<%= chamado.equipamentos.length + (chamado.equipamento_outro ? 1 : 0) %>)
+                </dt>
+                <div class="lista-equipamentos-chip">
+                  <% chamado.equipamentos.forEach((eq) => { %>
+                    <span class="chip-equipamento"><%= eq.label %></span>
+                  <% }); %>
+                  <% if (chamado.equipamento_outro) { %>
+                    <span class="chip-equipamento"><%= chamado.equipamento_outro %></span>
+                  <% } %>
                 </div>
+              </div>
+
+              <dl class="caixa-modal-details">
                 <div>
                   <dt>Aberto por</dt>
                   <dd><%= chamado.aberto_por_nome || '—' %></dd>

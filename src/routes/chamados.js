@@ -5,24 +5,6 @@ const { getDatabasePool } = require('../config/database');
 
 const router = express.Router();
 
-const CAMPOS_LISTA = `
-  c.id, c.tipo, c.titulo, c.descricao, c.status, c.prioridade,
-  c.caixa_id, c.camera_id, c.equipamento_outro,
-  c.data_prevista, c.data_conclusao,
-  c.aberto_por_nome, c.responsavel_nome,
-  c.criado_em, c.atualizado_em,
-  caixa.codigo AS caixa_codigo,
-  camera.numero AS camera_numero, camera.nome AS camera_nome,
-  caixaDaCamera.codigo AS camera_caixa_codigo
-`;
-
-const JOINS_LISTA = `
-  FROM chamados AS c
-  LEFT JOIN caixas AS caixa ON caixa.id = c.caixa_id
-  LEFT JOIN cameras AS camera ON camera.id = c.camera_id
-  LEFT JOIN caixas AS caixaDaCamera ON caixaDaCamera.id = camera.caixa_id
-`;
-
 const RESPOSTA_STATUS = {
   aberto: 'Aberto',
   em_andamento: 'Em andamento',
@@ -37,26 +19,59 @@ const RESPOSTA_PRIORIDADE = {
   urgente: 'Urgente',
 };
 
-function rotuloEquipamento(linha) {
-  if (linha.camera_id) {
-    const nomeCamera = linha.camera_numero || linha.camera_nome
-      ? `${linha.camera_numero || ''} ${linha.camera_nome || ''}`.trim()
-      : `câmera #${linha.camera_id}`;
-    return `${linha.camera_caixa_codigo || '—'} · Câmera ${nomeCamera}`;
-  }
-
+function rotuloEquipamentoLinha(linha) {
   if (linha.caixa_id) {
-    return linha.caixa_codigo || `Caixa #${linha.caixa_id}`;
+    return { chave: `caixa:${linha.caixa_id}`, label: linha.caixa_codigo || `Caixa #${linha.caixa_id}` };
   }
 
-  return linha.equipamento_outro || 'Não especificado';
+  if (linha.camera_id) {
+    const nomeCamera = [linha.camera_numero, linha.camera_nome].filter(Boolean).join(' · ') || `câmera #${linha.camera_id}`;
+    return { chave: `camera:${linha.camera_id}`, label: `${linha.camera_caixa_codigo || '—'} · ${nomeCamera}` };
+  }
+
+  return null;
 }
 
-function chaveEquipamento(linha) {
-  if (linha.camera_id) return `camera:${linha.camera_id}`;
-  if (linha.caixa_id) return `caixa:${linha.caixa_id}`;
-  if (linha.equipamento_outro) return `outro:${linha.equipamento_outro.trim().toLowerCase()}`;
-  return 'nao-especificado';
+async function buscarEquipamentosDosChamados(pool, idsChamados) {
+  const mapa = new Map();
+
+  if (idsChamados.length === 0) {
+    return mapa;
+  }
+
+  const [linhas] = await pool.query(
+    `SELECT ce.chamado_id, ce.caixa_id, ce.camera_id,
+            caixa.codigo AS caixa_codigo,
+            camera.numero AS camera_numero, camera.nome AS camera_nome,
+            caixaCam.codigo AS camera_caixa_codigo
+     FROM chamados_equipamentos AS ce
+     LEFT JOIN caixas AS caixa ON caixa.id = ce.caixa_id
+     LEFT JOIN cameras AS camera ON camera.id = ce.camera_id
+     LEFT JOIN caixas AS caixaCam ON caixaCam.id = camera.caixa_id
+     WHERE ce.chamado_id IN (?)`,
+    [idsChamados]
+  );
+
+  linhas.forEach((linha) => {
+    const item = rotuloEquipamentoLinha(linha);
+    if (!item) return;
+
+    if (!mapa.has(linha.chamado_id)) {
+      mapa.set(linha.chamado_id, []);
+    }
+    mapa.get(linha.chamado_id).push(item);
+  });
+
+  return mapa;
+}
+
+function resumoEquipamentos(itens, equipamentoOutro) {
+  const labels = itens.map((i) => i.label);
+  if (equipamentoOutro) labels.push(equipamentoOutro);
+
+  if (labels.length === 0) return 'Não especificado';
+  if (labels.length <= 2) return labels.join(', ');
+  return `${labels.slice(0, 2).join(', ')} e mais ${labels.length - 2}`;
 }
 
 async function buscarListasDeApoio(pool) {
@@ -68,6 +83,13 @@ async function buscarListasDeApoio(pool) {
     ORDER BY caixa.codigo, camera.porta
   `);
   return { caixas, cameras };
+}
+
+function paraArrayDeIds(valor) {
+  return []
+    .concat(valor || [])
+    .map(Number)
+    .filter(Number.isInteger);
 }
 
 router.get('/chamados', requireAuth, async (req, res, next) => {
@@ -92,27 +114,41 @@ router.get('/chamados', requireAuth, async (req, res, next) => {
 
     const whereSql = condicoes.length ? `WHERE ${condicoes.join(' AND ')}` : '';
 
-    const [chamados] = await pool.query(
-      `SELECT ${CAMPOS_LISTA} ${JOINS_LISTA} ${whereSql} ORDER BY c.status = 'resolvido' OR c.status = 'cancelado', c.prioridade = 'urgente' DESC, c.criado_em DESC`,
+    const [chamadosBase] = await pool.query(
+      `SELECT c.id, c.tipo, c.titulo, c.status, c.prioridade, c.equipamento_outro,
+              c.criado_em, c.atualizado_em
+       FROM chamados AS c
+       ${whereSql}
+       ORDER BY (c.status = 'resolvido' OR c.status = 'cancelado'),
+                (c.prioridade = 'urgente') DESC,
+                c.criado_em DESC`,
       parametros
     );
 
     // --- Todos os chamados (sem filtro) só pra montar o ranking de recorrência ---
-    const [todosParaRanking] = await pool.query(`SELECT ${CAMPOS_LISTA} ${JOINS_LISTA}`);
+    const [todosBase] = await pool.query(
+      `SELECT id, tipo, status, equipamento_outro FROM chamados`
+    );
 
+    const equipamentosPorChamado = await buscarEquipamentosDosChamados(
+      pool,
+      chamadosBase.map((c) => c.id)
+    );
+    const equipamentosPorChamadoTodos = await buscarEquipamentosDosChamados(
+      pool,
+      todosBase.map((c) => c.id)
+    );
+
+    // --- Ranking de equipamentos recorrentes ---
     const contagem = new Map();
-    todosParaRanking.forEach((linha) => {
-      const chave = chaveEquipamento(linha);
-      if (chave === 'nao-especificado') return;
-
-      const atual = contagem.get(chave) || {
-        equipamento: rotuloEquipamento(linha),
-        total: 0,
-        consertos: 0,
-      };
-      atual.total += 1;
-      if (linha.tipo === 'conserto') atual.consertos += 1;
-      contagem.set(chave, atual);
+    todosBase.forEach((c) => {
+      const itens = equipamentosPorChamadoTodos.get(c.id) || [];
+      itens.forEach((item) => {
+        const atual = contagem.get(item.chave) || { equipamento: item.label, total: 0, consertos: 0 };
+        atual.total += 1;
+        if (c.tipo === 'conserto') atual.consertos += 1;
+        contagem.set(item.chave, atual);
+      });
     });
 
     const recorrentes = Array.from(contagem.values())
@@ -121,25 +157,28 @@ router.get('/chamados', requireAuth, async (req, res, next) => {
       .slice(0, 8);
 
     const indicadores = {
-      abertos: todosParaRanking.filter((c) => c.status === 'aberto').length,
-      emAndamento: todosParaRanking.filter((c) => c.status === 'em_andamento').length,
-      resolvidos: todosParaRanking.filter((c) => c.status === 'resolvido').length,
-      preventivasPendentes: todosParaRanking.filter(
+      abertos: todosBase.filter((c) => c.status === 'aberto').length,
+      emAndamento: todosBase.filter((c) => c.status === 'em_andamento').length,
+      resolvidos: todosBase.filter((c) => c.status === 'resolvido').length,
+      preventivasPendentes: todosBase.filter(
         (c) => c.tipo === 'preventiva' && c.status !== 'resolvido' && c.status !== 'cancelado'
       ).length,
     };
 
-    const chamadosComRotulo = chamados.map((c) => ({
-      ...c,
-      equipamento: rotuloEquipamento(c),
-      status_rotulo: RESPOSTA_STATUS[c.status] || c.status,
-      prioridade_rotulo: RESPOSTA_PRIORIDADE[c.prioridade] || c.prioridade,
-    }));
+    const chamados = chamadosBase.map((c) => {
+      const itens = equipamentosPorChamado.get(c.id) || [];
+      return {
+        ...c,
+        equipamento: resumoEquipamentos(itens, c.equipamento_outro),
+        status_rotulo: RESPOSTA_STATUS[c.status] || c.status,
+        prioridade_rotulo: RESPOSTA_PRIORIDADE[c.prioridade] || c.prioridade,
+      };
+    });
 
     return res.render('chamados', {
       titulo: 'Chamados',
       usuario: req.session.usuario,
-      chamados: chamadosComRotulo,
+      chamados,
       recorrentes,
       indicadores,
       filtroStatus,
@@ -177,16 +216,9 @@ router.post('/chamados', requireAdmin, async (req, res, next) => {
       ? req.body.prioridade
       : 'media';
 
-    const origemEquipamento = req.body.equipamento_tipo;
-    const caixaId = origemEquipamento === 'caixa' && req.body.caixa_id
-      ? Number(req.body.caixa_id)
-      : null;
-    const cameraId = origemEquipamento === 'camera' && req.body.camera_id
-      ? Number(req.body.camera_id)
-      : null;
-    const equipamentoOutro = origemEquipamento === 'outro'
-      ? String(req.body.equipamento_outro || '').trim()
-      : null;
+    const caixaIds = paraArrayDeIds(req.body.caixa_ids);
+    const cameraIds = paraArrayDeIds(req.body.camera_ids);
+    const equipamentoOutro = String(req.body.equipamento_outro || '').trim() || null;
 
     const dataPrevista = req.body.data_prevista || null;
     const responsavelNome = String(req.body.responsavel_nome || '').trim() || null;
@@ -198,7 +230,7 @@ router.post('/chamados', requireAdmin, async (req, res, next) => {
       : null;
     const statusInicial = jaConcluido ? 'resolvido' : 'aberto';
 
-    if (!titulo) {
+    if (!titulo || (caixaIds.length === 0 && cameraIds.length === 0 && !equipamentoOutro)) {
       const pool = getDatabasePool();
       const { caixas, cameras } = await buscarListasDeApoio(pool);
 
@@ -207,7 +239,7 @@ router.post('/chamados', requireAdmin, async (req, res, next) => {
         usuario: req.session.usuario,
         caixas,
         cameras,
-        erro: 'Informe pelo menos um título para o chamado.',
+        erro: 'Informe um título e pelo menos um equipamento (caixa, câmera ou outro).',
       });
     }
 
@@ -216,28 +248,45 @@ router.post('/chamados', requireAdmin, async (req, res, next) => {
 
     const [resultado] = await pool.query(
       `INSERT INTO chamados
-         (tipo, titulo, descricao, caixa_id, camera_id, equipamento_outro,
+         (tipo, titulo, descricao, equipamento_outro,
           prioridade, data_prevista, responsavel_nome,
           aberto_por_nome, aberto_por_email, status, solucao, data_conclusao)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        tipo, titulo, descricao, caixaId, cameraId, equipamentoOutro,
+        tipo, titulo, descricao, equipamentoOutro,
         prioridade, dataPrevista, responsavelNome,
         ator.nome, ator.email, statusInicial, solucao, dataConclusao,
       ]
     );
 
+    const chamadoId = resultado.insertId;
+
+    for (const caixaId of caixaIds) {
+      await pool.query(
+        'INSERT INTO chamados_equipamentos (chamado_id, caixa_id) VALUES (?, ?)',
+        [chamadoId, caixaId]
+      );
+    }
+
+    for (const cameraId of cameraIds) {
+      await pool.query(
+        'INSERT INTO chamados_equipamentos (chamado_id, camera_id) VALUES (?, ?)',
+        [chamadoId, cameraId]
+      );
+    }
+
+    const totalEquipamentos = caixaIds.length + cameraIds.length + (equipamentoOutro ? 1 : 0);
     const descricaoEventoInicial = jaConcluido
-      ? `Manutenção registrada já como concluída.${solucao ? ` Solução: ${solucao}` : ''}`
-      : 'Chamado aberto.';
+      ? `Manutenção registrada já como concluída (${totalEquipamentos} equipamento(s)).${solucao ? ` Solução: ${solucao}` : ''}`
+      : `Chamado aberto (${totalEquipamentos} equipamento(s)).`;
 
     await pool.query(
       `INSERT INTO chamados_historico (chamado_id, tipo_evento, descricao, autor_nome, autor_email)
        VALUES (?, 'criacao', ?, ?, ?)`,
-      [resultado.insertId, descricaoEventoInicial, ator.nome, ator.email]
+      [chamadoId, descricaoEventoInicial, ator.nome, ator.email]
     );
 
-    return res.redirect(`/chamados/${resultado.insertId}`);
+    return res.redirect(`/chamados/${chamadoId}`);
   } catch (erro) {
     return next(erro);
   }
@@ -253,14 +302,10 @@ router.get('/chamados/:id', requireAuth, async (req, res, next) => {
 
     const pool = getDatabasePool();
 
-    const [linhas] = await pool.query(
-      `SELECT ${CAMPOS_LISTA} ${JOINS_LISTA} WHERE c.id = ?`,
-      [id]
-    );
+    const [linhas] = await pool.query('SELECT * FROM chamados WHERE id = ?', [id]);
+    const chamadoBase = linhas[0];
 
-    const chamado = linhas[0];
-
-    if (!chamado) {
+    if (!chamadoBase) {
       return res.status(404).render('chamados', {
         titulo: 'Chamados',
         usuario: req.session.usuario,
@@ -273,6 +318,9 @@ router.get('/chamados/:id', requireAuth, async (req, res, next) => {
       });
     }
 
+    const equipamentosMapa = await buscarEquipamentosDosChamados(pool, [id]);
+    const equipamentos = equipamentosMapa.get(id) || [];
+
     const [historico] = await pool.query(
       `SELECT id, tipo_evento, descricao, autor_nome, criado_em
        FROM chamados_historico
@@ -281,32 +329,44 @@ router.get('/chamados/:id', requireAuth, async (req, res, next) => {
       [id]
     );
 
-    // outros chamados do mesmo equipamento, pra mostrar o historico de recorrencia
+    // outros chamados que compartilham QUALQUER um dos equipamentos deste
     let outrosDoEquipamento = [];
-    if (chamado.caixa_id) {
-      const [linhas2] = await pool.query(
-        `SELECT id, titulo, status, tipo, criado_em FROM chamados
-         WHERE caixa_id = ? AND id != ? ORDER BY criado_em DESC`,
-        [chamado.caixa_id, id]
-      );
-      outrosDoEquipamento = linhas2;
-    } else if (chamado.camera_id) {
-      const [linhas2] = await pool.query(
-        `SELECT id, titulo, status, tipo, criado_em FROM chamados
-         WHERE camera_id = ? AND id != ? ORDER BY criado_em DESC`,
-        [chamado.camera_id, id]
-      );
-      outrosDoEquipamento = linhas2;
+    if (equipamentos.length > 0) {
+      const condicoesOr = [];
+      const paramsOr = [];
+      equipamentos.forEach((item) => {
+        const [tipoItem, valorId] = item.chave.split(':');
+        if (tipoItem === 'caixa') {
+          condicoesOr.push('ce.caixa_id = ?');
+          paramsOr.push(Number(valorId));
+        } else if (tipoItem === 'camera') {
+          condicoesOr.push('ce.camera_id = ?');
+          paramsOr.push(Number(valorId));
+        }
+      });
+
+      if (condicoesOr.length > 0) {
+        const [linhasOutros] = await pool.query(
+          `SELECT DISTINCT c.id, c.titulo, c.status, c.tipo, c.criado_em
+           FROM chamados AS c
+           INNER JOIN chamados_equipamentos AS ce ON ce.chamado_id = c.id
+           WHERE (${condicoesOr.join(' OR ')}) AND c.id != ?
+           ORDER BY c.criado_em DESC`,
+          [...paramsOr, id]
+        );
+        outrosDoEquipamento = linhasOutros;
+      }
     }
 
     return res.render('chamado-detalhe', {
-      titulo: `Chamado #${chamado.id}`,
+      titulo: `Chamado #${chamadoBase.id}`,
       usuario: req.session.usuario,
       chamado: {
-        ...chamado,
-        equipamento: rotuloEquipamento(chamado),
-        status_rotulo: RESPOSTA_STATUS[chamado.status] || chamado.status,
-        prioridade_rotulo: RESPOSTA_PRIORIDADE[chamado.prioridade] || chamado.prioridade,
+        ...chamadoBase,
+        equipamentos,
+        equipamento: resumoEquipamentos(equipamentos, chamadoBase.equipamento_outro),
+        status_rotulo: RESPOSTA_STATUS[chamadoBase.status] || chamadoBase.status,
+        prioridade_rotulo: RESPOSTA_PRIORIDADE[chamadoBase.prioridade] || chamadoBase.prioridade,
       },
       historico,
       outrosDoEquipamento,
