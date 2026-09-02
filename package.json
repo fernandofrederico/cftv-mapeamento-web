@@ -33,7 +33,8 @@
     "image-size": "^2.0.2",
     "jimp": "^1.6.1",
     "multer": "^2.0.0",
-    "mysql2": "^3.23.2"
+    "mysql2": "^3.23.2",
+    "nodemailer": "^9.1.1"
   },
   "engines": {
     "node": ">=20 <25"

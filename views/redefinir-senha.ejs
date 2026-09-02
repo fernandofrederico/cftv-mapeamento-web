@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= titulo %> | CFTV Mapeamento</title>
+  <link rel="stylesheet" href="/css/login.css?v=<%= assetVersion %>">
+</head>
+<body class="login-body">
+  <div class="login-shell">
+    <section class="login-brand">
+      <span class="login-logo" aria-hidden="true">▣</span>
+      <h1>Escolher nova senha</h1>
+      <p>Defina uma nova senha pra voltar a acessar o sistema.</p>
+      <div class="login-brand-line"></div>
+    </section>
+
+    <section class="login-card">
+      <h2>Nova senha</h2>
+
+      <% if (erro) { %>
+        <div class="alert-error" role="alert">
+          <%= erro %>
+        </div>
+      <% } %>
+
+      <% if (token) { %>
+        <form method="post" action="/redefinir-senha/<%= token %>">
+          <div class="form-group">
+            <label for="senha_nova">Nova senha</label>
+            <input
+              id="senha_nova"
+              name="senha_nova"
+              type="password"
+              minlength="6"
+              autocomplete="new-password"
+              required
+              autofocus
+            >
+          </div>
+
+          <div class="form-group">
+            <label for="confirmar_senha_nova">Confirmar nova senha</label>
+            <input
+              id="confirmar_senha_nova"
+              name="confirmar_senha_nova"
+              type="password"
+              minlength="6"
+              autocomplete="new-password"
+              required
+            >
+          </div>
+
+          <button type="submit">Salvar nova senha</button>
+        </form>
+      <% } else { %>
+        <a href="/esqueci-senha" class="btn primary" style="width:100%;justify-content:center;display:flex;">Pedir um novo link</a>
+      <% } %>
+
+      <footer>
+        <small><a href="/login" style="color:inherit;">Voltar pro login</a></small>
+      </footer>
+    </section>
+  </div>
+</body>
+</html>

@@ -11,12 +11,18 @@
     <section class="login-brand">
       <span class="login-logo" aria-hidden="true">▣</span>
       <h1>Esqueceu sua senha?</h1>
-      <p>Sem problema. Informe seu nome ou e-mail e o administrador vai te ajudar a redefinir.</p>
+      <p>Sem problema. Informe seu nome ou e-mail cadastrado e enviamos um link de redefinição pro seu e-mail.</p>
       <div class="login-brand-line"></div>
     </section>
 
     <section class="login-card">
       <h2>Recuperar acesso</h2>
+
+      <% if (erro) { %>
+        <div class="alert-error" role="alert">
+          <%= erro %>
+        </div>
+      <% } %>
 
       <% if (mensagem) { %>
         <div style="padding:12px;border-radius:8px;background:#e7f2fb;color:#1f5c85;border:1px solid #bcdcf0;font-size:13px;line-height:1.5;margin-bottom:16px;">
@@ -37,7 +43,7 @@
             >
           </div>
 
-          <button type="submit">Avisar o administrador</button>
+          <button type="submit">Enviar link de redefinição</button>
         </form>
 
         <footer>
