@@ -192,6 +192,13 @@ router.post('/esqueci-senha', requireGuest, async (req, res, next) => {
             texto: `Acesse o link para redefinir sua senha: ${link} (expira em 1 hora)`,
           });
         } catch (erroEmail) {
+          console.error(
+            'Falha ao enviar e-mail de redefinição de senha:',
+            erroEmail.message,
+            erroEmail.code || '',
+            erroEmail.response || ''
+          );
+
           return res.status(500).render('esqueci-senha', {
             titulo: 'Esqueci minha senha',
             mensagem: null,
