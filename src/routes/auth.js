@@ -134,4 +134,37 @@ router.post('/logout', requireAuth, (req, res, next) => {
   });
 });
 
+router.get('/esqueci-senha', requireGuest, (req, res) => {
+  res.render('esqueci-senha', {
+    titulo: 'Esqueci minha senha',
+    mensagem: null,
+  });
+});
+
+router.post('/esqueci-senha', requireGuest, async (req, res, next) => {
+  try {
+    const identificador = String(req.body.identificador || '').trim().toLowerCase();
+
+    if (identificador) {
+      const pool = getDatabasePool();
+
+      await pool.query(
+        `UPDATE usuarios
+         SET redefinicao_solicitada_em = NOW()
+         WHERE (LOWER(email) = ? OR LOWER(nome) = ?) AND ativo = 1`,
+        [identificador, identificador]
+      );
+    }
+
+    // Mensagem genérica sempre igual, exista ou não a conta — evita expor quem tem cadastro.
+    return res.render('esqueci-senha', {
+      titulo: 'Esqueci minha senha',
+      mensagem:
+        'Se existir uma conta com esse nome ou e-mail, o administrador do sistema foi avisado e vai entrar em contato pra te ajudar a redefinir a senha.',
+    });
+  } catch (erro) {
+    return next(erro);
+  }
+});
+
 module.exports = router;

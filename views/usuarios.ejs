@@ -77,7 +77,15 @@
               <tbody>
                 <% usuarios.forEach((u) => { %>
                   <tr>
-                    <td><%= u.nome %></td>
+                    <td>
+                      <%= u.nome %>
+                      <% if (u.redefinicao_solicitada_em) { %>
+                        <br>
+                        <span class="badge-redefinicao" title="Pediu redefinição em <%= new Date(u.redefinicao_solicitada_em).toLocaleString('pt-BR') %>">
+                          🔑 Pediu nova senha
+                        </span>
+                      <% } %>
+                    </td>
                     <td><%= u.email %></td>
                     <td>
                       <form method="post" action="/usuarios/<%= u.id %>/perfil" class="linha-form">
@@ -95,7 +103,8 @@
                         </button>
                       </form>
                     </td>
-                    <td>
+                    <td style="display:flex;gap:8px;">
+                      <button type="button" class="btn secondary btn-redefinir-senha" data-id="<%= u.id %>" data-nome="<%= u.nome %>">Redefinir senha</button>
                       <form method="post" action="/usuarios/<%= u.id %>/excluir" onsubmit="return confirm('Remover este usuário?');">
                         <button type="submit" class="btn secondary" style="color:#9c3030;border-color:#e6b7b7;">Excluir</button>
                       </form>
@@ -109,5 +118,52 @@
       </div>
     </main>
   </div>
+
+  <div class="modal-backdrop hidden" id="redefinirSenhaBackdrop">
+    <div class="modal small">
+      <header class="modal-head">
+        <h2 id="redefinirSenhaTitulo">Redefinir senha</h2>
+        <button type="button" class="close-x" id="redefinirSenhaFechar" aria-label="Fechar">&times;</button>
+      </header>
+
+      <div class="modal-body" style="padding:20px 24px;">
+        <form method="post" id="formRedefinirSenha" style="display:flex;flex-direction:column;gap:14px;">
+          <div class="form-group">
+            <label for="senha_nova_redefinir">Nova senha</label>
+            <input id="senha_nova_redefinir" name="senha_nova" type="password" minlength="6" required autocomplete="new-password">
+          </div>
+          <div class="form-group">
+            <label for="confirmar_senha_nova_redefinir">Confirmar nova senha</label>
+            <input id="confirmar_senha_nova_redefinir" name="confirmar_senha_nova" type="password" minlength="6" required autocomplete="new-password">
+          </div>
+          <button type="submit" class="btn primary" style="width:100%;justify-content:center;">Salvar nova senha</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const backdrop = document.getElementById('redefinirSenhaBackdrop');
+      const form = document.getElementById('formRedefinirSenha');
+      const titulo = document.getElementById('redefinirSenhaTitulo');
+
+      document.querySelectorAll('.btn-redefinir-senha').forEach((botao) => {
+        botao.addEventListener('click', () => {
+          form.action = `/usuarios/${botao.dataset.id}/redefinir-senha`;
+          titulo.textContent = `Redefinir senha — ${botao.dataset.nome}`;
+          backdrop.classList.remove('hidden');
+        });
+      });
+
+      document.getElementById('redefinirSenhaFechar').addEventListener('click', () => {
+        backdrop.classList.add('hidden');
+      });
+
+      backdrop.addEventListener('click', (evento) => {
+        if (evento.target === backdrop) backdrop.classList.add('hidden');
+      });
+    })();
+  </script>
 </body>
 </html>

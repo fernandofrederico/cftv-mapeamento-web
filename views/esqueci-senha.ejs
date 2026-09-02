@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= titulo %> | CFTV Mapeamento</title>
+  <link rel="stylesheet" href="/css/login.css?v=<%= assetVersion %>">
+</head>
+<body class="login-body">
+  <div class="login-shell">
+    <section class="login-brand">
+      <span class="login-logo" aria-hidden="true">▣</span>
+      <h1>Esqueceu sua senha?</h1>
+      <p>Sem problema. Informe seu nome ou e-mail e o administrador vai te ajudar a redefinir.</p>
+      <div class="login-brand-line"></div>
+    </section>
+
+    <section class="login-card">
+      <h2>Recuperar acesso</h2>
+
+      <% if (mensagem) { %>
+        <div style="padding:12px;border-radius:8px;background:#e7f2fb;color:#1f5c85;border:1px solid #bcdcf0;font-size:13px;line-height:1.5;margin-bottom:16px;">
+          <%= mensagem %>
+        </div>
+        <a href="/login" class="btn secondary" style="width:100%;justify-content:center;display:flex;">Voltar pro login</a>
+      <% } else { %>
+        <form method="post" action="/esqueci-senha">
+          <div class="form-group">
+            <label for="identificador">Nome ou e-mail cadastrado</label>
+            <input
+              id="identificador"
+              name="identificador"
+              type="text"
+              autocomplete="username"
+              required
+              autofocus
+            >
+          </div>
+
+          <button type="submit">Avisar o administrador</button>
+        </form>
+
+        <footer>
+          <small><a href="/login" style="color:inherit;">Voltar pro login</a></small>
+        </footer>
+      <% } %>
+    </section>
+  </div>
+</body>
+</html>

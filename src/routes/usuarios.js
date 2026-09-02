@@ -11,9 +11,9 @@ router.get('/usuarios', requireAdmin, async (req, res, next) => {
     const pool = getDatabasePool();
 
     const [usuarios] = await pool.query(`
-      SELECT id, nome, email, perfil, ativo, criado_em
+      SELECT id, nome, email, perfil, ativo, criado_em, redefinicao_solicitada_em
       FROM usuarios
-      ORDER BY nome
+      ORDER BY (redefinicao_solicitada_em IS NULL), redefinicao_solicitada_em DESC, nome
     `);
 
     return res.render('usuarios', {
@@ -166,6 +166,52 @@ router.post(
 
       const pool = getDatabasePool();
       await pool.query('DELETE FROM usuarios WHERE id = ?', [id]);
+
+      return res.redirect('/usuarios');
+    } catch (erro) {
+      return next(erro);
+    }
+  }
+);
+
+router.post(
+  '/usuarios/:id/redefinir-senha',
+  requireAdmin,
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      const senhaNova = String(req.body.senha_nova || '');
+      const confirmarSenhaNova = String(req.body.confirmar_senha_nova || '');
+
+      if (!Number.isInteger(id)) {
+        return res.redirect('/usuarios');
+      }
+
+      const pool = getDatabasePool();
+
+      if (senhaNova.length < 6 || senhaNova !== confirmarSenhaNova) {
+        const [usuarios] = await pool.query(`
+          SELECT id, nome, email, perfil, ativo, criado_em, redefinicao_solicitada_em
+          FROM usuarios
+          ORDER BY (redefinicao_solicitada_em IS NULL), redefinicao_solicitada_em DESC, nome
+        `);
+
+        return res.status(400).render('usuarios', {
+          titulo: 'Usuários',
+          usuario: req.session.usuario,
+          usuarios,
+          erro: 'A nova senha precisa ter 6+ caracteres e a confirmação precisa bater.',
+        });
+      }
+
+      const novoHash = await bcrypt.hash(senhaNova, 12);
+
+      await pool.query(
+        `UPDATE usuarios
+         SET senha_hash = ?, redefinicao_solicitada_em = NULL
+         WHERE id = ?`,
+        [novoHash, id]
+      );
 
       return res.redirect('/usuarios');
     } catch (erro) {

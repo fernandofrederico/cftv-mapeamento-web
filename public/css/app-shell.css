@@ -1454,3 +1454,15 @@ tbody tr:hover {
   font-size: 12px;
   font-weight: 600;
 }
+
+/* Redefinição de senha */
+.badge-redefinicao {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff4df;
+  color: #b67a13;
+  font-size: 11px;
+  font-weight: 700;
+}
