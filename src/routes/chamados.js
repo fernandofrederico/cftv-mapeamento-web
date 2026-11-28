@@ -39,7 +39,7 @@ async function prepararTabelaAnexos(pool) {
 async function listarAnexos(pool, id) {
   try {
     const [linhas] = await pool.query(
-      'SELECT id, nome, autor FROM chamados_anexos WHERE chamado_id = ? ORDER BY id', [id]
+      'SELECT id, nome, autor, tipo FROM chamados_anexos WHERE chamado_id = ? ORDER BY id', [id]
     );
     return linhas;
   } catch (erro) {
@@ -567,6 +567,7 @@ router.post('/chamados/:id/anexos', requireAdmin, receberAnexo, async (req, res)
   if (!linhas.length) return res.sendStatus(404);
   await prepararTabelaAnexos(pool);
   await salvarAnexo(pool, linhas[0].id, req.file, req.session.usuario.nome);
+  if (req.get('Accept') === 'application/json') return res.status(201).json({ salvo: true });
   res.redirect('/chamados/' + linhas[0].id + '#anexos');
 });
 
@@ -577,7 +578,9 @@ router.get('/chamados/:id/anexos/:anexo', requireAuth, async (req, res) => {
   );
   if (!linhas.length) return res.sendStatus(404);
   const arquivo = linhas[0];
-  res.set('Cache-Control', 'private, no-store').attachment(arquivo.nome).type(arquivo.tipo).send(arquivo.dados);
+  res.set('Cache-Control', 'private, no-store');
+  if (!(req.query.foto === '1' && ['image/jpeg', 'image/png'].includes(arquivo.tipo))) res.attachment(arquivo.nome);
+  res.type(arquivo.tipo).send(arquivo.dados);
 });
 
 module.exports = router;
