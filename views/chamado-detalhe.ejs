@@ -83,6 +83,23 @@
               <% } %>
             </div>
 
+            <section class="table-card" id="anexos" style="padding:20px">
+              <h3>Fotos e documentos</h3>
+              <% if (!anexos.length) { %><p>Nenhum anexo.</p><% } %>
+              <ul>
+                <% anexos.forEach((arquivo) => { %>
+                  <li><a href="/chamados/<%= chamado.id %>/anexos/<%= arquivo.id %>"><%= arquivo.nome %></a> · <%= arquivo.autor %></li>
+                <% }) %>
+              </ul>
+              <% if (usuario.perfil === 'administrador') { %>
+                <form method="post" enctype="multipart/form-data" action="/chamados/<%= chamado.id %>/anexos" class="form-group">
+                  <label for="anexo">Foto ou documento (JPG, PNG ou PDF, até 3 MB)</label>
+              <input type="file" required id="anexo" name="anexo" accept="image/jpeg,image/png,application/pdf">
+                  <button class="btn secondary">Adicionar anexo</button>
+                </form>
+              <% } %>
+            </section>
+
             <div class="table-card" style="padding:20px;">
               <h3 style="margin:0 0 14px;">Histórico</h3>
               <div class="timeline">
