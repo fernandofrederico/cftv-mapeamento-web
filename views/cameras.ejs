@@ -50,7 +50,7 @@
                   </select>
                 </div>
                 <div class="form-group">
-                  <label for="porta">Porta</label>
+                  <label for="porta">Porta do switch</label>
                   <input id="porta" name="porta" type="number" min="1" required style="width:90px;">
                 </div>
                 <div class="form-group">
@@ -81,13 +81,15 @@
             <p>Use o formulário acima para adicionar a primeira.</p>
           </div>
         <% } else { %>
-          <div class="table-card">
+          <div class="table-card" style="overflow-x:auto">
             <table>
               <thead>
                 <tr>
                   <th>Número</th>
                   <th>Descrição</th>
                   <th>IP</th>
+                  <th>Caixa</th>
+                  <th>Porta do switch</th>
                   <th>Localização</th>
                   <th>Última atualização</th>
                   <% if (usuario.perfil === 'administrador') { %>
@@ -101,6 +103,8 @@
                     <td><%= cam.numero || '—' %></td>
                     <td><%= cam.nome || '—' %></td>
                     <td><code><%= cam.ip || '—' %></code></td>
+                    <td><%= cam.caixa_codigo || '—' %></td>
+                    <td><%= cam.porta ?? '—' %></td>
                     <td><%= cam.localizacao || '—' %></td>
                     <td>
                       <% if (cam.atualizado_por_nome) { %>
@@ -155,7 +159,7 @@
             </select>
           </div>
           <div class="form-group">
-            <label for="editPorta">Porta</label>
+            <label for="editPorta">Porta do switch</label>
             <input id="editPorta" type="number" min="1" required>
           </div>
           <div class="form-group">
