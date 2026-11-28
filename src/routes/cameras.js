@@ -20,6 +20,8 @@ async function buscarCaixasParaSelect(pool) {
   return caixas;
 }
 
+const ordemNumero = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+
 async function buscarCameras(pool) {
   const [cameras] = await pool.query(`
     SELECT ${CAMPOS_LISTA}
@@ -27,7 +29,12 @@ async function buscarCameras(pool) {
     INNER JOIN caixas AS caixa ON caixa.id = camera.caixa_id
     ORDER BY caixa.codigo, camera.porta
   `);
-  return cameras;
+  return cameras.sort((a, b) => {
+    const primeiro = String(a.numero ?? '').trim();
+    const segundo = String(b.numero ?? '').trim();
+    if (!primeiro || !segundo) return Number(!primeiro) - Number(!segundo);
+    return ordemNumero.compare(primeiro, segundo);
+  });
 }
 
 router.get('/cameras', requireAuth, async (req, res, next) => {
