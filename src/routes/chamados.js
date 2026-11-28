@@ -33,9 +33,9 @@ async function salvarAnexo(conexao, chamadoId, arquivo, autor) {
 }
 
 const RESPOSTA_STATUS = {
-  aberto: 'Aberto',
+  aberto: 'Em aberto',
   em_andamento: 'Em andamento',
-  resolvido: 'Resolvido',
+  resolvido: 'Concluído',
   cancelado: 'Cancelado',
 };
 
@@ -45,6 +45,12 @@ const RESPOSTA_PRIORIDADE = {
   alta: 'Alta',
   urgente: 'Urgente',
 };
+
+function dataValida(valor) {
+  if (typeof valor !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(valor)) return false;
+  const data = new Date(valor + 'T12:00:00Z');
+  return !Number.isNaN(data.getTime()) && data.toISOString().slice(0, 10) === valor;
+}
 
 function rotuloEquipamentoLinha(linha) {
   if (linha.caixa_id) {
@@ -143,7 +149,7 @@ router.get('/chamados', requireAuth, async (req, res, next) => {
 
     const [chamadosBase] = await pool.query(
       `SELECT c.id, c.tipo, c.titulo, c.status, c.prioridade, c.equipamento_outro,
-              c.criado_em, c.atualizado_em
+              c.criado_em, c.atualizado_em, DATE_FORMAT(c.data_conclusao, '%d/%m/%Y') AS data_servico
        FROM chamados AS c
        ${whereSql}
        ORDER BY (c.status = 'resolvido' OR c.status = 'cancelado'),
@@ -252,9 +258,10 @@ router.post('/chamados', requireAdmin, receberAnexo, async (req, res, next) => {
 
     const jaConcluido = req.body.ja_concluido === 'on';
     const solucao = jaConcluido ? String(req.body.solucao || '').trim() || null : null;
-    const dataConclusao = jaConcluido
-      ? (req.body.data_conclusao ? new Date(`${req.body.data_conclusao}T12:00:00`) : new Date())
-      : null;
+    if (jaConcluido && !dataValida(req.body.data_conclusao)) {
+      return res.status(400).send('Informe a data real do serviço concluído.');
+    }
+    const dataConclusao = jaConcluido ? req.body.data_conclusao : null;
     const statusInicial = jaConcluido ? 'resolvido' : 'aberto';
 
     if (!titulo || (caixaIds.length === 0 && cameraIds.length === 0 && !equipamentoOutro)) {
@@ -341,7 +348,7 @@ router.get('/chamados/:id', requireAuth, async (req, res, next) => {
 
     const pool = getDatabasePool();
 
-    const [linhas] = await pool.query('SELECT * FROM chamados WHERE id = ?', [id]);
+    const [linhas] = await pool.query("SELECT *, DATE_FORMAT(data_conclusao, '%Y-%m-%d') AS data_servico_iso, DATE_FORMAT(data_conclusao, '%d/%m/%Y') AS data_servico_br FROM chamados WHERE id = ?", [id]);
     const chamadoBase = linhas[0];
 
     if (!chamadoBase) {
@@ -414,10 +421,45 @@ router.get('/chamados/:id', requireAuth, async (req, res, next) => {
       },
       historico,
       outrosDoEquipamento,
+      rotulosStatus: RESPOSTA_STATUS,
       erro: null,
     });
   } catch (erro) {
     return next(erro);
+  }
+});
+
+router.post('/chamados/:id/data-servico', requireAdmin, async (req, res) => {
+  const data = req.body.data_conclusao;
+  if (!dataValida(data)) return res.status(400).send('Informe uma data válida.');
+  const conexao = await getDatabasePool().getConnection();
+  try {
+    await conexao.beginTransaction();
+    const [linhas] = await conexao.query(
+      "SELECT id, status, DATE_FORMAT(data_conclusao, '%Y-%m-%d') AS anterior FROM chamados WHERE id = ? FOR UPDATE",
+      [req.params.id]
+    );
+    const chamado = linhas[0];
+    if (!chamado || chamado.status !== 'resolvido') {
+      await conexao.rollback();
+      return res.sendStatus(chamado ? 409 : 404);
+    }
+    if (chamado.anterior !== data) {
+      await conexao.query('UPDATE chamados SET data_conclusao = ? WHERE id = ?', [data, chamado.id]);
+      const ator = req.session.usuario;
+      const evento = 'Data do serviço corrigida de ' + (chamado.anterior || 'não informada') + ' para ' + data + '.';
+      await conexao.query(
+        "INSERT INTO chamados_historico (chamado_id, tipo_evento, descricao, autor_nome, autor_email) VALUES (?, 'edicao', ?, ?, ?)",
+        [chamado.id, evento, ator.nome, ator.email]
+      );
+    }
+    await conexao.commit();
+    return res.redirect('/chamados/' + chamado.id);
+  } catch (erro) {
+    await conexao.rollback();
+    throw erro;
+  } finally {
+    conexao.release();
   }
 });
 
