@@ -45,6 +45,9 @@ app.use(
 
 app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
+for (const file of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
+  app.get('/vendor/pdfjs/' + file, (req, res) => res.sendFile(require.resolve('pdfjs-dist/build/' + file)));
+}
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 app.use(
@@ -99,6 +102,9 @@ app.use((error, req, res, next) => {
   console.error(error);
   res.status(500).send('Erro interno do servidor.');
 });
+
+require('./config/corrigir-data-totem')(require('./config/database').getDatabasePool)
+  .catch(error => console.error('Correção da data do totem pendente:', error.code));
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`CFTV Mapeamento Web iniciado na porta ${PORT}`);
