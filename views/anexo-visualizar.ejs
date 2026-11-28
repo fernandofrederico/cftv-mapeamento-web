@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= arquivo.nome %></title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#e8edf1;color:#213849;font:16px system-ui}
+    header{background:white;padding:12px 18px;display:flex;align-items:center;flex-wrap:wrap;gap:14px}
+    h1{font-size:1rem;overflow-wrap:anywhere;margin:0;flex:1}a{color:#16638b}
+    main{padding:12px;text-align:center}canvas,img{display:block;max-width:100%;height:auto;margin:12px auto;background:white}
+    nav{display:flex;justify-content:center;align-items:center;gap:12px}button{padding:8px 14px}
+  </style>
+</head>
+<body>
+  <header><a href="/chamados/<%= arquivo.chamado_id %>#anexos">Chamado #<%= arquivo.chamado_id %></a>
+    <h1><%= arquivo.nome %></h1><a href="<%= url %>" download>Baixar arquivo</a></header>
+  <main>
+    <% if (arquivo.tipo === 'application/pdf') { %>
+      <nav aria-label="Páginas do PDF"><button id="anterior" disabled>Anterior</button><span id="pagina" role="status">Abrindo PDF…</span><button id="proxima" disabled>Próxima</button></nav>
+      <canvas id="documento" data-url="<%= url %>"></canvas>
+      <script type="module" src="/js/anexo-visualizar.js"></script>
+    <% } else { %>
+      <img src="<%= url %>?foto=1" alt="<%= arquivo.nome %>">
+    <% } %>
+  </main>
+</body></html>
