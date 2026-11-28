@@ -24,9 +24,9 @@
         <div class="chamado-detalhe-grid">
           <div>
             <div class="table-card" style="padding:20px;margin-bottom:18px;">
+              <h2 style="margin:0 0 14px"><span class="tag-status tag-status-<%= chamado.status %>" style="font-size:1.2rem;padding:6px 12px"><%= chamado.status_rotulo %></span></h2>
               <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
                 <span class="tag-tipo tag-<%= chamado.tipo %>"><%= chamado.tipo === 'preventiva' ? 'Preventiva' : 'Conserto' %></span>
-                <span class="tag-status tag-status-<%= chamado.status %>"><%= chamado.status_rotulo %></span>
                 <span class="tag-prioridade tag-prioridade-<%= chamado.prioridade %>"><%= chamado.prioridade_rotulo %></span>
               </div>
 
@@ -46,7 +46,7 @@
 
               <dl class="caixa-modal-details">
                 <div>
-                  <dt>Aberto por</dt>
+                  <dt>Registrado por</dt>
                   <dd><%= chamado.aberto_por_nome || '—' %></dd>
                 </div>
                 <div>
@@ -54,7 +54,7 @@
                   <dd><%= chamado.responsavel_nome || 'Não atribuído' %></dd>
                 </div>
                 <div>
-                  <dt>Aberto em</dt>
+                  <dt>Registrado em</dt>
                   <dd><%= new Date(chamado.criado_em).toLocaleString('pt-BR') %></dd>
                 </div>
                 <% if (chamado.data_prevista) { %>
@@ -63,13 +63,22 @@
                     <dd><%= new Date(chamado.data_prevista).toLocaleDateString('pt-BR') %></dd>
                   </div>
                 <% } %>
-                <% if (chamado.data_conclusao) { %>
+                <% if (chamado.status === 'resolvido' && chamado.data_conclusao) { %>
                   <div>
-                    <dt>Concluído em</dt>
-                    <dd><%= new Date(chamado.data_conclusao).toLocaleString('pt-BR') %></dd>
+                    <dt>Data real do serviço</dt>
+                    <dd><%= chamado.data_servico_br %></dd>
                   </div>
                 <% } %>
               </dl>
+              <% if (chamado.status === 'resolvido' && usuario.perfil === 'administrador') { %>
+                <details style="margin:12px 0"><summary>Corrigir data do serviço</summary>
+                  <form method="post" action="/chamados/<%= chamado.id %>/data-servico" class="form-group">
+                    <label for="data-real">Data real do serviço</label>
+                    <input id="data-real" name="data_conclusao" type="date" value="<%= chamado.data_servico_iso %>" required>
+                    <button class="btn secondary">Salvar data</button>
+                  </form>
+                </details>
+              <% } %>
 
               <% if (chamado.descricao) { %>
                 <p style="margin-top:16px;color:#3a5568;white-space:pre-wrap;"><%= chamado.descricao %></p>
@@ -126,12 +135,12 @@
           <aside>
             <% if (usuario.perfil === 'administrador' && chamado.status !== 'resolvido' && chamado.status !== 'cancelado') { %>
               <div class="table-card" style="padding:18px;margin-bottom:18px;">
-                <h3 style="margin:0 0 12px;">Atualizar status</h3>
+                <h3 style="margin:0 0 12px;">Alterar situação</h3>
                 <form method="post" action="/chamados/<%= chamado.id %>/status" style="display:flex;flex-direction:column;gap:10px;">
                   <select name="status">
-                    <option value="aberto" <%= chamado.status === 'aberto' ? 'selected' : '' %>>Aberto</option>
+                    <option value="aberto" <%= chamado.status === 'aberto' ? 'selected' : '' %>>Em aberto</option>
                     <option value="em_andamento" <%= chamado.status === 'em_andamento' ? 'selected' : '' %>>Em andamento</option>
-                    <option value="resolvido">Resolvido</option>
+                    <option value="resolvido">Concluído</option>
                     <option value="cancelado">Cancelado</option>
                   </select>
                   <input name="responsavel_nome" type="text" placeholder="Atribuir responsável (opcional)" value="<%= chamado.responsavel_nome || '' %>">
@@ -150,7 +159,7 @@
                 <% outrosDoEquipamento.forEach((o) => { %>
                   <a href="/chamados/<%= o.id %>" style="display:block;padding:8px 0;border-top:1px solid #eef1f4;font-size:13px;color:#29485f;text-decoration:none;">
                     #<%= o.id %> — <%= o.titulo %>
-                    <span class="tag-status tag-status-<%= o.status %>" style="margin-left:6px;"><%= o.status %></span>
+                    <span class="tag-status tag-status-<%= o.status %>" style="margin-left:6px;"><%= rotulosStatus[o.status] %></span>
                   </a>
                 <% }); %>
               </div>
