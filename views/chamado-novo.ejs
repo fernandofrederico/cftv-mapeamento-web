@@ -28,6 +28,23 @@
 
           <form enctype="multipart/form-data" method="post" action="/chamados" id="formNovoChamado" style="display:flex;flex-direction:column;gap:16px;">
             <div class="form-group">
+              <label class="tipo-opcao" style="width:fit-content;font-weight:700;">
+                <input type="checkbox" id="ja_concluido" name="ja_concluido">
+                Registrar serviço já concluído
+              </label>
+            </div>
+
+            <div class="form-group hidden" id="campoSolucao">
+              <label for="solucao">O que foi feito</label>
+              <textarea id="solucao" name="solucao" rows="3" placeholder="Descreva a solução aplicada..."></textarea>
+            </div>
+
+            <div class="form-group hidden" id="campoDataConclusao">
+              <label for="data_conclusao">Data real do serviço</label>
+              <input id="data_conclusao" name="data_conclusao" type="date">
+            </div>
+
+            <div class="form-group">
               <label>Tipo de chamado</label>
               <div class="tipo-opcoes">
                 <label class="tipo-opcao">
@@ -53,7 +70,7 @@
 
             <div class="form-group">
               <label>Caixas técnicas afetadas <span class="dica-opcional">(opcional — pode marcar mais de uma)</span></label>
-              <input type="text" class="filtro-lista" placeholder="Buscar caixa..." oninput="filtrarLista(this, 'listaCaixas')">
+              <input type="text" class="filtro-lista" placeholder="Buscar caixa..." data-lista="listaCaixas">
               <div class="lista-selecionavel" id="listaCaixas">
                 <% caixas.forEach((c) => { %>
                   <label class="item-selecionavel">
@@ -66,7 +83,7 @@
 
             <div class="form-group">
               <label>Câmeras afetadas <span class="dica-opcional">(opcional — pode marcar várias, ex: 10 câmeras de uma vez)</span></label>
-              <input type="text" class="filtro-lista" placeholder="Buscar câmera por caixa, número ou nome..." oninput="filtrarLista(this, 'listaCameras')">
+              <input type="text" class="filtro-lista" placeholder="Buscar câmera por caixa, número ou nome..." data-lista="listaCameras">
               <div class="lista-selecionavel" id="listaCameras">
                 <% cameras.forEach((cam) => { %>
                   <label class="item-selecionavel">
@@ -106,23 +123,6 @@
             <hr style="border:0;border-top:1px solid #e5eaee;">
 
             <div class="form-group">
-              <label class="tipo-opcao" style="width:fit-content;font-weight:700;">
-                <input type="checkbox" id="ja_concluido" name="ja_concluido" onchange="atualizarCamposConclusao()">
-                ✓ Já foi concluído (registrar uma manutenção já feita)
-              </label>
-            </div>
-
-            <div class="form-group hidden" id="campoSolucao">
-              <label for="solucao">O que foi feito</label>
-              <textarea id="solucao" name="solucao" rows="3" placeholder="Descreva a solução aplicada..."></textarea>
-            </div>
-
-            <div class="form-group hidden" id="campoDataConclusao">
-              <label for="data_conclusao">Data em que foi feito</label>
-              <input id="data_conclusao" name="data_conclusao" type="date">
-            </div>
-
-            <div class="form-group">
               <label for="anexo">Foto ou documento (JPG, PNG ou PDF, até 3 MB)</label>
               <input type="file" id="anexo" name="anexo" accept="image/jpeg,image/png,application/pdf">
               <small>Você pode incluir mais arquivos após salvar o chamado.</small>
@@ -134,30 +134,6 @@
     </main>
   </div>
 
-  <script>
-    function filtrarLista(input, containerId) {
-      const termo = input.value.toLowerCase();
-      document.querySelectorAll('#' + containerId + ' .item-selecionavel').forEach((item) => {
-        item.style.display = item.textContent.toLowerCase().includes(termo) ? '' : 'none';
-      });
-    }
-
-    function atualizarContadorCameras() {
-      const total = document.querySelectorAll('#listaCameras input[type="checkbox"]:checked').length;
-      const contador = document.getElementById('contadorCameras');
-      contador.textContent = total > 0 ? `${total} câmera(s) selecionada(s)` : '';
-    }
-
-    document.getElementById('listaCameras').addEventListener('change', atualizarContadorCameras);
-
-    function atualizarCamposConclusao() {
-      const concluido = document.getElementById('ja_concluido').checked;
-      document.getElementById('campoSolucao').classList.toggle('hidden', !concluido);
-      document.getElementById('campoDataConclusao').classList.toggle('hidden', !concluido);
-      document.getElementById('botaoEnviarChamado').textContent = concluido
-        ? 'Registrar manutenção concluída'
-        : 'Abrir chamado';
-    }
-  </script>
+  <script src="/js/chamado-novo-status.js?v=<%= assetVersion %>"></script>
 </body>
 </html>
