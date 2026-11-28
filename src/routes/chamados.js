@@ -23,6 +23,31 @@ function receberAnexo(req, res, next) {
   });
 }
 
+const fs = require('node:fs');
+const path = require('node:path');
+
+async function prepararTabelaAnexos(pool) {
+  try {
+    await pool.query('SELECT id FROM chamados_anexos LIMIT 0');
+  } catch (erro) {
+    if (erro.code !== 'ER_NO_SUCH_TABLE') throw erro;
+    const sql = await fs.promises.readFile(path.join(__dirname, '../../sql/013_chamados_anexos.sql'), 'utf8');
+    await pool.query(sql);
+  }
+}
+
+async function listarAnexos(pool, id) {
+  try {
+    const [linhas] = await pool.query(
+      'SELECT id, nome, autor FROM chamados_anexos WHERE chamado_id = ? ORDER BY id', [id]
+    );
+    return linhas;
+  } catch (erro) {
+    if (erro.code === 'ER_NO_SUCH_TABLE') return [];
+    throw erro;
+  }
+}
+
 async function salvarAnexo(conexao, chamadoId, arquivo, autor) {
   const extensao = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg' }[arquivo.tipo];
   const base = arquivo.originalname.replace(/\.[^.]*$/, '').replace(/[^\p{L}\p{N} _-]/gu, '_').slice(0, 200);
@@ -280,6 +305,7 @@ router.post('/chamados', requireAdmin, receberAnexo, async (req, res, next) => {
     const pool = getDatabasePool();
     const ator = req.session.usuario;
 
+    if (req.file) await prepararTabelaAnexos(pool);
     const conexao = await pool.getConnection();
     let chamadoId;
     try {
@@ -404,10 +430,7 @@ router.get('/chamados/:id', requireAuth, async (req, res, next) => {
       }
     }
 
-    const [anexos] = await pool.query(
-      'SELECT id, nome, autor FROM chamados_anexos WHERE chamado_id = ? ORDER BY id',
-      [id]
-    );
+    const anexos = await listarAnexos(pool, id);
     return res.render('chamado-detalhe', {
       anexos,
       titulo: `Chamado #${chamadoBase.id}`,
@@ -542,6 +565,7 @@ router.post('/chamados/:id/anexos', requireAdmin, receberAnexo, async (req, res)
   const pool = getDatabasePool();
   const [linhas] = await pool.query('SELECT id FROM chamados WHERE id = ?', [req.params.id]);
   if (!linhas.length) return res.sendStatus(404);
+  await prepararTabelaAnexos(pool);
   await salvarAnexo(pool, linhas[0].id, req.file, req.session.usuario.nome);
   res.redirect('/chamados/' + linhas[0].id + '#anexos');
 });
