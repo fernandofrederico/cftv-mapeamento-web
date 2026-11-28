@@ -100,7 +100,7 @@
               <div class="galeria-anexos">
                 <% anexos.forEach((arquivo) => {
                   const url = '/chamados/' + chamado.id + '/anexos/' + arquivo.id; %>
-                  <a class="cartao-anexo" href="<%= url %>" download>
+                  <a class="cartao-anexo" href="<%= url %>/visualizar" target="_blank" rel="noopener">
                     <span class="miniatura-anexo">
                       <% if (arquivo.tipo === 'application/pdf') { %>
                         <canvas data-pdf="<%= url %>" aria-label="Primeira página do PDF"></canvas>

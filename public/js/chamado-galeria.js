@@ -41,7 +41,7 @@ async function mostrarPagina(canvas) {
     canvas.height = Math.ceil(viewport.height);
     await pagina.render({canvasContext:canvas.getContext('2d'), viewport}).promise;
   } catch {
-    canvas.replaceWith('Prévia indisponível · Baixar PDF');
+    canvas.replaceWith('Abrir documento');
   } finally {
     if (tarefa) await tarefa.destroy();
   }

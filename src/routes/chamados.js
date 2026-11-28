@@ -571,6 +571,18 @@ router.post('/chamados/:id/anexos', requireAdmin, receberAnexo, async (req, res)
   res.redirect('/chamados/' + linhas[0].id + '#anexos');
 });
 
+router.get('/chamados/:id/anexos/:anexo/visualizar', requireAuth, async (req, res) => {
+  const [rows] = await getDatabasePool().query(
+    'SELECT id, chamado_id, nome, tipo FROM chamados_anexos WHERE chamado_id = ? AND id = ?',
+    [req.params.id, req.params.anexo]
+  );
+  if (!rows.length) return res.sendStatus(404);
+  const arquivo = rows[0];
+  res.set('Cache-Control', 'private, no-store').render('anexo-visualizar', {
+    arquivo, url: '/chamados/' + arquivo.chamado_id + '/anexos/' + arquivo.id
+  });
+});
+
 router.get('/chamados/:id/anexos/:anexo', requireAuth, async (req, res) => {
   const [linhas] = await getDatabasePool().query(
     'SELECT nome, tipo, dados FROM chamados_anexos WHERE chamado_id = ? AND id = ?',
