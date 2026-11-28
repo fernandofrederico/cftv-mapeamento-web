@@ -88,8 +88,7 @@
                   <th>Número</th>
                   <th>Descrição</th>
                   <th>IP</th>
-                  <th>Caixa</th>
-                  <th>Porta do switch</th>
+                  <th>Conexão no switch</th>
                   <th>Localização</th>
                   <th>Última atualização</th>
                   <% if (usuario.perfil === 'administrador') { %>
@@ -103,9 +102,8 @@
                     <td><%= cam.numero || '—' %></td>
                     <td><%= cam.nome || '—' %></td>
                     <td><code><%= cam.ip || '—' %></code></td>
-                    <td><%= cam.caixa_codigo || '—' %></td>
-                    <td><%= cam.porta ?? '—' %></td>
-                    <td><%= cam.localizacao || '—' %></td>
+                    <td><strong>Caixa <%= cam.caixa_codigo || 'não informada' %></strong> · Porta <%= cam.porta ?? 'não informada' %></td>
+                    <td><%= cam.localizacao ? 'Local: ' + cam.localizacao : 'Local não informado' %></td>
                     <td>
                       <% if (cam.atualizado_por_nome) { %>
                         <span style="font-size:12px;color:#4a5c6a;">
