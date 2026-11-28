@@ -26,7 +26,7 @@
             </div>
           <% } %>
 
-          <form method="post" action="/chamados" id="formNovoChamado" style="display:flex;flex-direction:column;gap:16px;">
+          <form enctype="multipart/form-data" method="post" action="/chamados" id="formNovoChamado" style="display:flex;flex-direction:column;gap:16px;">
             <div class="form-group">
               <label>Tipo de chamado</label>
               <div class="tipo-opcoes">
@@ -80,7 +80,7 @@
 
             <div class="form-group">
               <label for="equipamento_outro">Outro equipamento <span class="dica-opcional">(opcional)</span></label>
-              <input id="equipamento_outro" name="equipamento_outro" type="text" placeholder="Ex: Nobreak do rack principal">
+              <input id="equipamento_outro" name="equipamento_outro" type="text" placeholder="Ex.: Interfone do totem – Portaria de visitantes">
             </div>
 
             <div class="form-group">
@@ -122,6 +122,11 @@
               <input id="data_conclusao" name="data_conclusao" type="date">
             </div>
 
+            <div class="form-group">
+              <label for="anexo">Foto ou documento (JPG, PNG ou PDF, até 3 MB)</label>
+              <input type="file" id="anexo" name="anexo" accept="image/jpeg,image/png,application/pdf">
+              <small>Você pode incluir mais arquivos após salvar o chamado.</small>
+            </div>
             <button type="submit" class="btn primary" id="botaoEnviarChamado" style="width:100%;justify-content:center;">Abrir chamado</button>
           </form>
         </div>
