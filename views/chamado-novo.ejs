@@ -27,6 +27,7 @@
           <% } %>
 
           <form enctype="multipart/form-data" method="post" action="/chamados" id="formNovoChamado" style="display:flex;flex-direction:column;gap:16px;">
+            <% if (usuario.perfil === 'administrador') { %>
             <div class="form-group">
               <label class="tipo-opcao" style="width:fit-content;font-weight:700;">
                 <input type="checkbox" id="ja_concluido" name="ja_concluido">
@@ -44,6 +45,7 @@
               <input id="data_conclusao" name="data_conclusao" type="date">
             </div>
 
+            <% } %>
             <div class="form-group">
               <label>Tipo de chamado</label>
               <div class="tipo-opcoes">
@@ -110,6 +112,7 @@
               </select>
             </div>
 
+            <% if (usuario.perfil === 'administrador') { %>
             <div class="form-group">
               <label for="data_prevista">Data prevista (opcional — útil para preventivas)</label>
               <input id="data_prevista" name="data_prevista" type="date">
@@ -120,12 +123,13 @@
               <input id="responsavel_nome" name="responsavel_nome" type="text" placeholder="Quem vai atender">
             </div>
 
+            <% } %>
             <hr style="border:0;border-top:1px solid #e5eaee;">
 
             <div class="form-group">
               <label for="anexo">Foto ou documento (JPG, PNG ou PDF, até 3 MB)</label>
               <input type="file" id="anexo" name="anexo" accept="image/jpeg,image/png,application/pdf">
-              <small>Você pode incluir mais arquivos após salvar o chamado.</small>
+              <% if (usuario.perfil === 'administrador') { %><small>Você pode incluir mais arquivos após salvar o chamado.</small><% } %>
             </div>
             <button type="submit" class="btn primary" id="botaoEnviarChamado" style="width:100%;justify-content:center;">Abrir chamado</button>
           </form>

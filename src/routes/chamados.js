@@ -248,7 +248,7 @@ router.get('/chamados', requireAuth, async (req, res, next) => {
   }
 });
 
-router.get('/chamados/novo', requireAdmin, async (req, res, next) => {
+router.get('/chamados/novo', requireAuth, async (req, res, next) => {
   try {
     const pool = getDatabasePool();
     const { caixas, cameras } = await buscarListasDeApoio(pool);
@@ -265,7 +265,7 @@ router.get('/chamados/novo', requireAdmin, async (req, res, next) => {
   }
 });
 
-router.post('/chamados', requireAdmin, receberAnexo, async (req, res, next) => {
+router.post('/chamados', requireAuth, receberAnexo, async (req, res, next) => {
   try {
     const tipo = req.body.tipo === 'preventiva' ? 'preventiva' : 'conserto';
     const titulo = String(req.body.titulo || '').trim();
@@ -278,10 +278,11 @@ router.post('/chamados', requireAdmin, receberAnexo, async (req, res, next) => {
     const cameraIds = paraArrayDeIds(req.body.camera_ids);
     const equipamentoOutro = String(req.body.equipamento_outro || '').trim() || null;
 
-    const dataPrevista = req.body.data_prevista || null;
-    const responsavelNome = String(req.body.responsavel_nome || '').trim() || null;
+    const administrador = req.session.usuario.perfil === 'administrador';
+    const dataPrevista = administrador ? req.body.data_prevista || null : null;
+    const responsavelNome = administrador ? String(req.body.responsavel_nome || '').trim() || null : null;
 
-    const jaConcluido = req.body.ja_concluido === 'on';
+    const jaConcluido = administrador && req.body.ja_concluido === 'on';
     const solucao = jaConcluido ? String(req.body.solucao || '').trim() || null : null;
     if (jaConcluido && !dataValida(req.body.data_conclusao)) {
       return res.status(400).send('Informe a data real do serviço concluído.');

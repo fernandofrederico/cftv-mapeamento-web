@@ -27,8 +27,11 @@
         : 'Abrir chamado';
     }
   
-    document.getElementById('ja_concluido').addEventListener('change', atualizarCamposConclusao);
+    const campoConclusao = document.getElementById('ja_concluido');
+    if (campoConclusao) {
+      campoConclusao.addEventListener('change', atualizarCamposConclusao);
+      atualizarCamposConclusao();
+    }
     document.querySelectorAll('[data-lista]').forEach(input =>
       input.addEventListener('input', () => filtrarLista(input, input.dataset.lista))
     );
-    atualizarCamposConclusao();
