@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><%= titulo %> | CFTV Mapeamento</title>
   <link rel="stylesheet" href="/css/app-shell.css?v=<%= assetVersion %>">
+  <link rel="stylesheet" href="/css/chamado-formulario.css?v=<%= assetVersion %>">
 </head>
 <body>
   <div class="app-shell">
@@ -19,16 +20,16 @@
       </header>
 
       <div class="content">
-        <div class="table-card" style="padding:24px;max-width:640px;">
+        <div class="table-card chamado-painel">
           <% if (erro) { %>
             <div class="alert-error" style="margin-bottom:16px;padding:12px;border-radius:8px;background:#fff0f0;color:#9c3030;border:1px solid #e6b7b7;font-size:13px;">
               <%= erro %>
             </div>
           <% } %>
 
-          <form enctype="multipart/form-data" method="post" action="/chamados" id="formNovoChamado" style="display:flex;flex-direction:column;gap:16px;">
+          <form enctype="multipart/form-data" method="post" action="/chamados" id="formNovoChamado" class="chamado-formulario">
             <% if (usuario.perfil === 'administrador') { %>
-            <div class="form-group">
+            <div class="form-group linha-inteira">
               <label class="tipo-opcao" style="width:fit-content;font-weight:700;">
                 <input type="checkbox" id="ja_concluido" name="ja_concluido">
                 Registrar serviço já concluído
@@ -65,7 +66,7 @@
               <input id="titulo" name="titulo" type="text" required placeholder="Ex: Câmera sem sinal">
             </div>
 
-            <div class="form-group">
+            <div class="form-group linha-inteira">
               <label for="descricao">Descrição do problema</label>
               <textarea id="descricao" name="descricao" rows="4" placeholder="Detalhe o que está acontecendo..."></textarea>
             </div>

@@ -1,0 +1,35 @@
+.chamado-painel {
+  container-type: inline-size;
+  padding: clamp(16px, 2vw, 24px);
+}
+
+.chamado-formulario {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px 24px;
+}
+
+.chamado-formulario > * {
+  min-width: 0;
+}
+
+.chamado-formulario hr {
+  width: 100%;
+}
+
+@container (min-width: 740px) {
+  .chamado-formulario {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .chamado-formulario > .linha-inteira,
+  .chamado-formulario > hr {
+    grid-column: 1 / -1;
+  }
+
+  .chamado-formulario > button {
+    align-self: end;
+    justify-self: end;
+    max-width: 260px;
+  }
+}
