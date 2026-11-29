@@ -28,7 +28,7 @@
 
         <section class="stat-cards" aria-label="Indicadores de chamados">
           <a class="stat-card" style="color:inherit;text-decoration:none" href="/chamados?status=aberto">
-            <span class="stat-icon amber" aria-hidden="true">●</span>
+            <span class="stat-icon chamado-aberto" aria-hidden="true">●</span>
             <div>
               <strong><%= indicadores.abertos %></strong>
               <span>Em aberto</span>
@@ -102,11 +102,10 @@
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Tipo</th>
+                  <th>Situação</th>
                   <th>Título</th>
                   <th>Equipamento</th>
                   <th>Prioridade</th>
-                  <th>Situação</th>
                   <th>Registrado em</th><th>Serviço concluído em</th>
                 </tr>
               </thead>
@@ -115,15 +114,12 @@
                   <tr class="linha-chamado" onclick="window.location='/chamados/<%= c.id %>'">
                     <td>#<%= c.id %></td>
                     <td>
-                      <span class="tag-tipo tag-<%= c.tipo %>"><%= c.tipo === 'preventiva' ? 'Preventiva' : 'Conserto' %></span>
+                      <span class="tag-status tag-status-<%= c.status %>"><%= c.status_rotulo %></span>
                     </td>
                     <td><a href="/chamados/<%= c.id %>"><%= c.titulo %></a></td>
                     <td><%= c.equipamento %></td>
                     <td>
                       <span class="tag-prioridade tag-prioridade-<%= c.prioridade %>"><%= c.prioridade_rotulo %></span>
-                    </td>
-                    <td>
-                      <span class="tag-status tag-status-<%= c.status %>"><%= c.status_rotulo %></span>
                     </td>
                     <td><%= new Date(c.criado_em).toLocaleDateString('pt-BR') %></td>
                     <td><%= c.status === 'resolvido' && c.data_servico ? c.data_servico : '—' %></td>
