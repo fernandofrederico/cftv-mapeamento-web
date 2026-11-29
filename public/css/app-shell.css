@@ -1270,7 +1270,8 @@ tbody tr:hover {
 .tag-prioridade-alta { background: #ffe8d9; color: #c0501f; }
 .tag-prioridade-urgente { background: #fde0e0; color: #b0272a; }
 
-.tag-status-aberto { background: #fff4df; color: #b67a13; }
+.stat-icon.chamado-aberto,
+.tag-status-aberto { background: #fde8e8; color: #a62626; }
 .tag-status-em_andamento { background: #e7f2fb; color: #2778b1; }
 .tag-status-resolvido { background: #e7f7ee; color: #248a50; }
 .tag-status-cancelado { background: #edf0f2; color: #667685; }
