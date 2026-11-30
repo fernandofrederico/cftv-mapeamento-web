@@ -157,6 +157,8 @@
                     <option value="resolvido">Concluído</option>
                     <option value="cancelado">Cancelado</option>
                   </select>
+                  <label for="data-conclusao-status">Data real do serviço (obrigatória ao concluir)</label>
+                  <input id="data-conclusao-status" name="data_conclusao" type="date">
                   <input name="responsavel_nome" type="text" placeholder="Atribuir responsável (opcional)" value="<%= chamado.responsavel_nome || '' %>">
                   <textarea name="solucao" rows="3" placeholder="Solução (se for marcar como resolvido)"></textarea>
                   <button type="submit" class="btn primary" style="width:100%;justify-content:center;">Salvar</button>

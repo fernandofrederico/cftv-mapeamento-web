@@ -147,7 +147,8 @@ function paraArrayDeIds(valor) {
   return []
     .concat(valor || [])
     .map(Number)
-    .filter(Number.isInteger);
+    .filter(id => Number.isSafeInteger(id) && id > 0)
+    .filter((id, i, ids) => ids.indexOf(id) === i);
 }
 
 router.get('/chamados', requireAuth, async (req, res, next) => {
@@ -280,6 +281,7 @@ router.post('/chamados', requireAuth, receberAnexo, async (req, res, next) => {
 
     const administrador = req.session.usuario.perfil === 'administrador';
     const dataPrevista = administrador ? req.body.data_prevista || null : null;
+    if (dataPrevista && !dataValida(dataPrevista)) return res.status(400).send('Informe uma data prevista válida.');
     const responsavelNome = administrador ? String(req.body.responsavel_nome || '').trim() || null : null;
 
     const jaConcluido = administrador && req.body.ja_concluido === 'on';
@@ -512,52 +514,47 @@ router.post('/chamados/:id/comentario', requireAdmin, async (req, res, next) => 
 });
 
 router.post('/chamados/:id/status', requireAdmin, async (req, res, next) => {
+  let conexao;
   try {
     const id = Number(req.params.id);
     const novoStatus = req.body.status;
     const solucao = String(req.body.solucao || '').trim();
-    const responsavelNome = String(req.body.responsavel_nome || '').trim();
-
-    if (!Number.isInteger(id) || !RESPOSTA_STATUS[novoStatus]) {
-      return res.redirect(`/chamados/${id}`);
+    const responsavel = String(req.body.responsavel_nome || '').trim();
+    const data = req.body.data_conclusao;
+    if (!Number.isSafeInteger(id) || id < 1 || !Object.hasOwn(RESPOSTA_STATUS, novoStatus)) {
+      return res.status(400).send('Chamado ou status inválido.');
     }
-
-    const pool = getDatabasePool();
+    if (novoStatus === 'resolvido' && !dataValida(data)) return res.status(400).send('Informe a data real do serviço concluído.');
+    conexao = await getDatabasePool().getConnection();
+    await conexao.beginTransaction();
+    const [linhas] = await conexao.query('SELECT id, status FROM chamados WHERE id = ? FOR UPDATE', [id]);
+    if (!linhas[0] || ['resolvido', 'cancelado'].includes(linhas[0].status)) {
+      await conexao.rollback();
+      return res.sendStatus(linhas[0] ? 409 : 404);
+    }
     const ator = req.session.usuario;
-
     const campos = ['status = ?'];
     const valores = [novoStatus];
-
-    if (responsavelNome) {
-      campos.push('responsavel_nome = ?', 'responsavel_email = ?');
-      valores.push(responsavelNome, ator.email);
-    }
-
+    if (responsavel) { campos.push('responsavel_nome = ?', 'responsavel_email = ?'); valores.push(responsavel, ator.email); }
     if (novoStatus === 'resolvido') {
-      campos.push('data_conclusao = NOW()');
-      if (solucao) {
-        campos.push('solucao = ?');
-        valores.push(solucao);
-      }
+      campos.push('data_conclusao = ?'); valores.push(data);
+      if (solucao) { campos.push('solucao = ?'); valores.push(solucao); }
     }
-
     valores.push(id);
-
-    await pool.query(`UPDATE chamados SET ${campos.join(', ')} WHERE id = ?`, valores);
-
-    const descricaoEvento = solucao
-      ? `Status alterado para "${RESPOSTA_STATUS[novoStatus]}". Solução registrada: ${solucao}`
-      : `Status alterado para "${RESPOSTA_STATUS[novoStatus]}".`;
-
-    await pool.query(
-      `INSERT INTO chamados_historico (chamado_id, tipo_evento, descricao, autor_nome, autor_email)
-       VALUES (?, 'status', ?, ?, ?)`,
-      [id, descricaoEvento, ator.nome, ator.email]
+    await conexao.query('UPDATE chamados SET ' + campos.join(', ') + ' WHERE id = ?', valores);
+    let evento = 'Status alterado para "' + RESPOSTA_STATUS[novoStatus] + '".';
+    if (novoStatus === 'resolvido') evento += ' Data do serviço: ' + data + '.' + (solucao ? ' Solução: ' + solucao : '');
+    await conexao.query(
+      "INSERT INTO chamados_historico (chamado_id, tipo_evento, descricao, autor_nome, autor_email) VALUES (?, 'status', ?, ?, ?)",
+      [id, evento, ator.nome, ator.email]
     );
-
-    return res.redirect(`/chamados/${id}`);
+    await conexao.commit();
+    return res.redirect('/chamados/' + id);
   } catch (erro) {
+    if (conexao) await conexao.rollback().catch(() => {});
     return next(erro);
+  } finally {
+    if (conexao) conexao.release();
   }
 });
 

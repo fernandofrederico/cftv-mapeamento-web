@@ -1,6 +1,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const crypto = require('crypto');
+const rateLimit = require('express-rate-limit');
+const { criarToken, hashToken, linkRedefinicao, escaparHtml } = require('../security/password-reset');
 
 const {
   requireAuth,
@@ -15,6 +16,8 @@ const { getDatabasePool } = require('../config/database');
 const { enviarEmail } = require('../config/mailer');
 
 const router = express.Router();
+const limiteRecuperacao = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
+const limiteLogin = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false });
 
 router.get('/login', requireGuest, (req, res) => {
   res.render('login', {
@@ -24,7 +27,7 @@ router.get('/login', requireGuest, (req, res) => {
   });
 });
 
-router.post('/login', requireGuest, async (req, res, next) => {
+router.post('/login', requireGuest, limiteLogin, async (req, res, next) => {
   try {
     const identificador = String(
       req.body.identificador || req.body.email || ''
@@ -146,7 +149,7 @@ router.get('/esqueci-senha', requireGuest, (req, res) => {
   });
 });
 
-router.post('/esqueci-senha', requireGuest, async (req, res, next) => {
+router.post('/esqueci-senha', requireGuest, limiteRecuperacao, async (req, res, next) => {
   try {
     const identificador = String(req.body.identificador || '').trim().toLowerCase();
     const mensagemGenerica =
@@ -165,7 +168,9 @@ router.post('/esqueci-senha', requireGuest, async (req, res, next) => {
       const usuario = linhas[0];
 
       if (usuario) {
-        const token = crypto.randomBytes(32).toString('hex');
+        const token = criarToken();
+        const tokenHash = hashToken(token);
+        const link = linkRedefinicao(token);
 
         await pool.query(
           `UPDATE usuarios
@@ -173,18 +178,15 @@ router.post('/esqueci-senha', requireGuest, async (req, res, next) => {
                token_redefinicao = ?,
                token_redefinicao_expira = DATE_ADD(NOW(), INTERVAL 1 HOUR)
            WHERE id = ?`,
-          [token, usuario.id]
+          [tokenHash, usuario.id]
         );
-
-        const baseUrl = `${req.protocol}://${req.get('host')}`;
-        const link = `${baseUrl}/redefinir-senha/${token}`;
 
         try {
           await enviarEmail({
             para: usuario.email,
             assunto: 'Redefinição de senha — CFTV Mapeamento',
             html: `
-              <p>Olá, ${usuario.nome}.</p>
+              <p>Olá, ${escaparHtml(usuario.nome)}.</p>
               <p>Recebemos um pedido para redefinir sua senha no sistema de mapeamento de CFTV.</p>
               <p><a href="${link}">Clique aqui para escolher uma nova senha</a></p>
               <p>Esse link expira em 1 hora. Se você não pediu essa redefinição, pode ignorar este e-mail.</p>
@@ -192,18 +194,11 @@ router.post('/esqueci-senha', requireGuest, async (req, res, next) => {
             texto: `Acesse o link para redefinir sua senha: ${link} (expira em 1 hora)`,
           });
         } catch (erroEmail) {
-          console.error(
-            'Falha ao enviar e-mail de redefinição de senha:',
-            erroEmail.message,
-            erroEmail.code || '',
-            erroEmail.response || ''
-          );
-
-          return res.status(500).render('esqueci-senha', {
-            titulo: 'Esqueci minha senha',
-            mensagem: null,
-            erro: 'Não foi possível enviar o e-mail agora. Tente novamente em instantes.',
-          });
+          console.error('Falha ao enviar e-mail de redefinição:', erroEmail.code || 'SMTP');
+          await pool.query(
+            'UPDATE usuarios SET token_redefinicao = NULL, token_redefinicao_expira = NULL, redefinicao_solicitada_em = NULL WHERE id = ? AND token_redefinicao = ?',
+            [usuario.id, tokenHash]
+          ).catch(() => console.error('Falha ao invalidar solicitação.'));
         }
       }
     }
@@ -225,8 +220,8 @@ router.get('/redefinir-senha/:token', requireGuest, async (req, res, next) => {
 
     const [linhas] = await pool.query(
       `SELECT id FROM usuarios
-       WHERE token_redefinicao = ? AND token_redefinicao_expira > NOW()`,
-      [token]
+       WHERE token_redefinicao = ? AND token_redefinicao_expira > NOW() AND ativo = 1`,
+      [hashToken(token)]
     );
 
     if (!linhas[0]) {
@@ -256,8 +251,8 @@ router.post('/redefinir-senha/:token', requireGuest, async (req, res, next) => {
 
     const [linhas] = await pool.query(
       `SELECT id FROM usuarios
-       WHERE token_redefinicao = ? AND token_redefinicao_expira > NOW()`,
-      [token]
+       WHERE token_redefinicao = ? AND token_redefinicao_expira > NOW() AND ativo = 1`,
+      [hashToken(token)]
     );
 
     const usuario = linhas[0];
@@ -270,23 +265,28 @@ router.post('/redefinir-senha/:token', requireGuest, async (req, res, next) => {
       });
     }
 
-    if (senhaNova.length < 6 || senhaNova !== confirmarSenhaNova) {
+    if (senhaNova.length < 6 || Buffer.byteLength(senhaNova, 'utf8') > 72 || senhaNova !== confirmarSenhaNova) {
       return res.status(400).render('redefinir-senha', {
         titulo: 'Redefinir senha',
         token,
-        erro: 'A senha precisa ter 6+ caracteres e a confirmação precisa bater.',
+        erro: 'A senha precisa ter ao menos 6 caracteres, no máximo 72 bytes, e a confirmação precisa coincidir.',
       });
     }
 
     const novoHash = await bcrypt.hash(senhaNova, 12);
 
-    await pool.query(
-      `UPDATE usuarios
-       SET senha_hash = ?, redefinicao_solicitada_em = NULL,
-           token_redefinicao = NULL, token_redefinicao_expira = NULL
-       WHERE id = ?`,
-      [novoHash, usuario.id]
+    const [resultado] = await pool.query(
+      `UPDATE usuarios SET senha_hash = ?, redefinicao_solicitada_em = NULL,
+         token_redefinicao = NULL, token_redefinicao_expira = NULL
+       WHERE id = ? AND token_redefinicao = ? AND token_redefinicao_expira > NOW() AND ativo = 1`,
+      [novoHash, usuario.id, hashToken(token)]
     );
+    if (resultado.affectedRows !== 1) {
+      return res.status(400).render('redefinir-senha', {
+        titulo: 'Redefinir senha', token: null,
+        erro: 'Esse link é inválido ou já expirou. Peça um novo em "Esqueceu a senha?".',
+      });
+    }
 
     return res.render('login', {
       titulo: 'Entrar',

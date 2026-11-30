@@ -4,9 +4,12 @@
   "description": "Sistema web protegido para mapeamento de CFTV",
   "main": "src/server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test",
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js"
+    "dev": "node --watch src/server.js",
+    "audit:cadastros": "node scripts/auditar-cadastros.js",
+    "backup:db": "node scripts/backup-banco.js",
+    "check:config": "node scripts/verificar-config.js"
   },
   "repository": {
     "type": "git",

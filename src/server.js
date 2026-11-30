@@ -7,6 +7,7 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 
 const { createSessionStore } = require('./config/session-store');
+const { getSessionSecret } = require('./security/session-secret');
 const authRoutes = require('./routes/auth');
 const dashboardRoutes = require('./routes/dashboard');
 const caixasRoutes = require('./routes/caixas');
@@ -21,6 +22,7 @@ const chamadosRoutes = require('./routes/chamados');
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
+const sessionSecret = getSessionSecret();
 const sessionStore = createSessionStore(session);
 
 app.locals.assetVersion = Date.now();
@@ -54,9 +56,7 @@ app.use(
   session({
     name: 'cftv.sid',
     ...(sessionStore ? { store: sessionStore } : {}),
-    secret:
-      process.env.SESSION_SECRET ||
-      'chave-apenas-para-desenvolvimento-local',
+    secret: sessionSecret,
     resave: false,
     saveUninitialized: false,
     cookie: {
