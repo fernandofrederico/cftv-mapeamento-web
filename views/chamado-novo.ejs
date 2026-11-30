@@ -1,144 +1,76 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><%= titulo %> | CFTV Mapeamento</title>
   <link rel="stylesheet" href="/css/app-shell.css?v=<%= assetVersion %>">
-  <link rel="stylesheet" href="/css/chamado-formulario.css?v=<%= assetVersion %>">
+  <link rel="stylesheet" href="/css/chamados-experiencia.css?v=<%= assetVersion %>">
+  <script defer src="/js/chamados-experiencia.js?v=<%= assetVersion %>"></script>
 </head>
-<body>
-  <div class="app-shell">
-    <%- include('partials/sidebar', { active: 'chamados', usuario: usuario }) %>
-
-    <main class="main">
-      <header class="topbar">
-        <div>
-          <p class="eyebrow">Manutenção</p>
-          <h1>Novo chamado</h1>
+<body><div class="app-shell">
+  <%- include('partials/sidebar', { active: 'chamados', usuario }) %>
+  <main class="main chamado-ux">
+    <header class="topbar"><div><p class="eyebrow"><a href="/chamados">Manutenção / Chamados</a></p><h1>Novo chamado</h1><p class="ux-muted">Informe o problema e os equipamentos afetados. Acompanhe pelo número do chamado.</p></div><a class="btn secondary" href="/chamados">Voltar aos chamados</a></header>
+    <div class="content">
+      <% const admin=usuario.perfil==='administrador'; const f=formulario; %>
+      <% if(erro){ %><div class="ux-notice ux-error" role="alert"><strong>Revise as informações.</strong> <%= erro %> Caso tenha escolhido anexos, selecione-os novamente.</div><% } %>
+      <form method="post" action="/chamados" enctype="multipart/form-data" id="formNovoChamado" data-prevent-double>
+        <% if(admin){ %><section class="table-card ux-section ux-mode">
+          <label><input type="checkbox" name="ja_concluido" id="ja_concluido" <%= f.jaConcluido?'checked':'' %>> Registrar serviço já realizado</label>
+          <p class="ux-muted">Use somente quando o trabalho já tiver sido executado. Caso contrário, abra um chamado normal.</p>
+        </section><% } %>
+        <div class="ux-form-grid">
+          <section class="table-card ux-section">
+            <h2><span class="ux-number">1</span> O que aconteceu?</h2>
+            <div class="form-group"><label>Tipo de serviço</label><div class="ux-choices">
+              <label><input type="radio" name="tipo" value="conserto" <%= f.tipo==='conserto'?'checked':'' %>> Corretiva / conserto</label>
+              <label><input type="radio" name="tipo" value="preventiva" <%= f.tipo==='preventiva'?'checked':'' %>> Preventiva</label>
+            </div></div>
+            <div class="form-group"><label for="titulo">Título do chamado *</label><input id="titulo" name="titulo" type="text" required maxlength="255" value="<%= f.titulo %>" placeholder="Ex.: Câmera sem imagem"></div>
+            <div class="form-group"><label for="descricao">Descrição do problema</label><textarea id="descricao" name="descricao" rows="5" maxlength="10000" placeholder="Informe o que aconteceu, desde quando e demais detalhes."><%= f.descricao %></textarea></div>
+            <div class="form-group"><label for="prioridade">Prioridade</label><select id="prioridade" name="prioridade">
+              <% for(const [v,l] of [['baixa','Baixa — pode aguardar'],['media','Média — atendimento normal'],['alta','Alta — afeta a operação'],['urgente','Urgente — impacto crítico']]){ %><option value="<%= v %>" <%= f.prioridade===v?'selected':'' %>><%= l %></option><% } %>
+            </select></div>
+          </section>
+          <section class="table-card ux-section" id="equipamentos">
+            <h2><span class="ux-number">2</span> Equipamentos afetados *</h2>
+            <p class="ux-muted">Marque uma ou mais caixas e câmeras, ou informe outro equipamento.</p>
+            <div class="ux-equipment-toolbar"><strong id="contadorEquipamentos" aria-live="polite">Equipamentos selecionados</strong><button type="button" class="btn secondary" id="limparEquipamentos">Limpar seleção</button></div>
+            <div class="ux-equipment-grid">
+              <% for(const [id,nome,items,campo] of [['listaCaixas','Caixas',caixas,'caixa_ids'],['listaCameras','Câmeras',cameras,'camera_ids']]){ %>
+                <div class="form-group"><label for="busca-<%= id %>"><%= nome %></label><input id="busca-<%= id %>" type="search" data-lista="<%= id %>" placeholder="Buscar <%= nome.toLowerCase() %>...">
+                  <div class="ux-picker-actions"><button type="button" data-marcar="<%= id %>">Selecionar visíveis</button><span data-total="<%= id %>"></span></div>
+                  <div class="ux-picker" id="<%= id %>">
+                    <% items.forEach(item=>{ const camera=campo==='camera_ids'; const label=camera?item.caixa_codigo+' — '+([item.numero,item.nome].filter(Boolean).join(' · ')||('câmera #'+item.id)):item.codigo; %>
+                      <label data-item><input type="checkbox" name="<%= campo %>" value="<%= item.id %>" <%= (camera?f.cameraIds:f.caixaIds).includes(Number(item.id))?'checked':'' %>><span><%= label %></span></label>
+                    <% }) %>
+                    <p class="ux-muted" data-sem-resultados hidden>Nenhum equipamento encontrado.</p>
+                  </div>
+                </div>
+              <% } %>
+            </div>
+            <div class="form-group"><label for="equipamento_outro">Outro equipamento</label><input id="equipamento_outro" name="equipamento_outro" maxlength="255" value="<%= f.equipamentoOutro %>" placeholder="Ex.: Interfone do totem"></div>
+            <p class="ux-muted" id="resumoSelecao"></p><p class="ux-error-text" id="erroEquipamentos" role="alert" hidden>Selecione ou informe pelo menos um equipamento.</p>
+          </section>
+          <section class="table-card ux-section">
+            <h2><span class="ux-number">3</span> Fotos e documentos <small>Opcional</small></h2>
+            <label class="ux-drop" for="anexo"><strong>Escolher arquivos</strong><span>Até 5 fotos JPG/PNG ou PDFs de 3 MB cada</span><input id="anexo" name="anexo" type="file" multiple accept="image/jpeg,image/png,application/pdf"></label>
+            <div id="arquivosEscolhidos" class="ux-file-list" aria-live="polite"></div>
+            <p id="erroArquivos" class="ux-error-text" role="alert" hidden></p>
+            <p class="ux-muted">Os arquivos serão enviados junto com o chamado.</p>
+          </section>
+          <% if(admin){ %><section class="table-card ux-section" id="dadosAtendimento">
+            <h2>Dados do atendimento <small>Administrador</small></h2>
+            <div class="form-group"><label for="responsavel_nome">Responsável</label><input id="responsavel_nome" name="responsavel_nome" maxlength="255" value="<%= f.responsavelNome %>" placeholder="Nome de quem atenderá"></div>
+            <div class="form-group" id="campoPrevista" <%= f.jaConcluido?'hidden':'' %>><label for="data_prevista">Data prevista</label><input type="date" id="data_prevista" name="data_prevista" value="<%= f.dataPrevista %>"></div>
+            <div id="camposConclusao" <%= f.jaConcluido?'':'hidden' %>>
+              <div class="form-group"><label for="data_conclusao">Data real do serviço *</label><input type="date" name="data_conclusao" id="data_conclusao" max="<%= hoje %>" value="<%= f.dataConclusao %>" <%= f.jaConcluido?'required':'' %>></div>
+              <div class="form-group"><label for="solucao">Serviço realizado *</label><textarea id="solucao" name="solucao" rows="4" maxlength="10000" <%= f.jaConcluido?'required':'' %> placeholder="Descreva a solução e os testes realizados."><%= f.solucao %></textarea></div>
+            </div>
+          </section><% } %>
         </div>
-      </header>
-
-      <div class="content">
-        <div class="table-card chamado-painel">
-          <% if (erro) { %>
-            <div class="alert-error" style="margin-bottom:16px;padding:12px;border-radius:8px;background:#fff0f0;color:#9c3030;border:1px solid #e6b7b7;font-size:13px;">
-              <%= erro %>
-            </div>
-          <% } %>
-
-          <form enctype="multipart/form-data" method="post" action="/chamados" id="formNovoChamado" class="chamado-formulario">
-            <% if (usuario.perfil === 'administrador') { %>
-            <div class="form-group linha-inteira">
-              <label class="tipo-opcao" style="width:fit-content;font-weight:700;">
-                <input type="checkbox" id="ja_concluido" name="ja_concluido">
-                Registrar serviço já concluído
-              </label>
-            </div>
-
-            <div class="form-group hidden" id="campoSolucao">
-              <label for="solucao">O que foi feito</label>
-              <textarea id="solucao" name="solucao" rows="3" placeholder="Descreva a solução aplicada..."></textarea>
-            </div>
-
-            <div class="form-group hidden" id="campoDataConclusao">
-              <label for="data_conclusao">Data real do serviço</label>
-              <input id="data_conclusao" name="data_conclusao" type="date">
-            </div>
-
-            <% } %>
-            <div class="form-group">
-              <label>Tipo de chamado</label>
-              <div class="tipo-opcoes">
-                <label class="tipo-opcao">
-                  <input type="radio" name="tipo" value="conserto" checked>
-                  🔧 Conserto (algo quebrou)
-                </label>
-                <label class="tipo-opcao">
-                  <input type="radio" name="tipo" value="preventiva">
-                  ◷ Manutenção preventiva
-                </label>
-              </div>
-            </div>
-
-            <div class="form-group">
-              <label for="titulo">Título</label>
-              <input id="titulo" name="titulo" type="text" required placeholder="Ex: Câmera sem sinal">
-            </div>
-
-            <div class="form-group linha-inteira">
-              <label for="descricao">Descrição do problema</label>
-              <textarea id="descricao" name="descricao" rows="4" placeholder="Detalhe o que está acontecendo..."></textarea>
-            </div>
-
-            <div class="form-group">
-              <label>Caixas técnicas afetadas <span class="dica-opcional">(opcional — pode marcar mais de uma)</span></label>
-              <input type="text" class="filtro-lista" placeholder="Buscar caixa..." data-lista="listaCaixas">
-              <div class="lista-selecionavel" id="listaCaixas">
-                <% caixas.forEach((c) => { %>
-                  <label class="item-selecionavel">
-                    <input type="checkbox" name="caixa_ids" value="<%= c.id %>">
-                    <%= c.codigo %>
-                  </label>
-                <% }); %>
-              </div>
-            </div>
-
-            <div class="form-group">
-              <label>Câmeras afetadas <span class="dica-opcional">(opcional — pode marcar várias, ex: 10 câmeras de uma vez)</span></label>
-              <input type="text" class="filtro-lista" placeholder="Buscar câmera por caixa, número ou nome..." data-lista="listaCameras">
-              <div class="lista-selecionavel" id="listaCameras">
-                <% cameras.forEach((cam) => { %>
-                  <label class="item-selecionavel">
-                    <input type="checkbox" name="camera_ids" value="<%= cam.id %>">
-                    <%= cam.caixa_codigo %> — <%= [cam.numero, cam.nome].filter(Boolean).join(' · ') || ('câmera #' + cam.id) %>
-                  </label>
-                <% }); %>
-              </div>
-              <div id="contadorCameras" class="contador-selecionados"></div>
-            </div>
-
-            <div class="form-group">
-              <label for="equipamento_outro">Outro equipamento <span class="dica-opcional">(opcional)</span></label>
-              <input id="equipamento_outro" name="equipamento_outro" type="text" placeholder="Ex.: Interfone do totem – Portaria de visitantes">
-            </div>
-
-            <div class="form-group">
-              <label for="prioridade">Prioridade</label>
-              <select id="prioridade" name="prioridade">
-                <option value="baixa">Baixa</option>
-                <option value="media" selected>Média</option>
-                <option value="alta">Alta</option>
-                <option value="urgente">Urgente</option>
-              </select>
-            </div>
-
-            <% if (usuario.perfil === 'administrador') { %>
-            <div class="form-group">
-              <label for="data_prevista">Data prevista (opcional — útil para preventivas)</label>
-              <input id="data_prevista" name="data_prevista" type="date">
-            </div>
-
-            <div class="form-group">
-              <label for="responsavel_nome">Responsável (opcional)</label>
-              <input id="responsavel_nome" name="responsavel_nome" type="text" placeholder="Quem vai atender">
-            </div>
-
-            <% } %>
-            <hr style="border:0;border-top:1px solid #e5eaee;">
-
-            <div class="form-group">
-              <label for="anexo">Foto ou documento (JPG, PNG ou PDF, até 3 MB)</label>
-              <input type="file" id="anexo" name="anexo" accept="image/jpeg,image/png,application/pdf">
-              <% if (usuario.perfil === 'administrador') { %><small>Você pode incluir mais arquivos após salvar o chamado.</small><% } %>
-            </div>
-            <button type="submit" class="btn primary" id="botaoEnviarChamado" style="width:100%;justify-content:center;">Abrir chamado</button>
-          </form>
-        </div>
-      </div>
-    </main>
-  </div>
-
-  <script src="/js/chamado-novo-status.js?v=<%= assetVersion %>"></script>
-</body>
-</html>
+        <div class="ux-submit"><div><strong id="resumoAbertura">Pronto para registrar?</strong><p class="ux-muted">Confira os dados antes de enviar.</p></div><a href="/chamados" class="btn secondary">Cancelar</a><button class="btn primary" id="botaoEnviarChamado" type="submit"><%= f.jaConcluido?'Registrar serviço concluído':'Abrir chamado' %></button></div>
+      </form>
+    </div>
+  </main>
+</div></body></html>

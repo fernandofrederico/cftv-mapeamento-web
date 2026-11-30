@@ -7,12 +7,14 @@
   <link rel="stylesheet" href="/css/app-shell.css?v=<%= assetVersion %>">
   <link rel="stylesheet" href="/css/chamado-galeria.css">
   <script type="module" src="/js/chamado-galeria.js"></script>
+  <link rel="stylesheet" href="/css/chamados-experiencia.css?v=<%= assetVersion %>">
+  <script defer src="/js/chamados-experiencia.js?v=<%= assetVersion %>"></script>
 </head>
 <body>
   <div class="app-shell">
     <%- include('partials/sidebar', { active: 'chamados', usuario: usuario }) %>
 
-    <main class="main">
+    <main class="main chamado-ux">
       <header class="topbar">
         <div>
           <p class="eyebrow">
@@ -23,7 +25,14 @@
       </header>
 
       <div class="content">
-        <div class="chamado-detalhe-grid">
+        <% if(mensagem){ %><div class="ux-notice ux-success" role="status"><%= mensagem %></div><% } %>
+        <% if(erro){ %><div class="ux-notice ux-error" role="alert"><%= erro %></div><% } %>
+        <% const encerrado=['resolvido','cancelado'].includes(chamado.status); %>
+        <section class="table-card ux-section ux-progress" aria-label="Situação do atendimento">
+          <% for(const [v,label] of [['aberto','Aberto'],['em_andamento','Em atendimento'],[chamado.status==='cancelado'?'cancelado':'resolvido',chamado.status==='cancelado'?'Cancelado':'Concluído']]){ const atual=chamado.status===v; const passou=v==='aberto'&&chamado.status!=='aberto' || v==='em_andamento'&&chamado.status==='resolvido'; %><div class="ux-step <%= atual?'current':passou?'done':'' %>" <%= atual?'aria-current=step':'' %>><span></span><strong><%= label %></strong></div><% } %>
+          <a class="btn secondary" href="/chamados">Todos os chamados</a>
+        </section>
+        <div class="chamado-detalhe-grid ux-detail-grid">
           <div>
             <div class="table-card" style="padding:20px;margin-bottom:18px;">
               <h2 style="margin:0 0 14px"><span class="tag-status tag-status-<%= chamado.status %>" style="font-size:1.2rem;padding:6px 12px"><%= chamado.status_rotulo %></span></h2>
@@ -62,7 +71,7 @@
                 <% if (chamado.data_prevista) { %>
                   <div>
                     <dt>Data prevista</dt>
-                    <dd><%= new Date(chamado.data_prevista).toLocaleDateString('pt-BR') %></dd>
+                    <dd><%= chamado.prevista_br %></dd>
                   </div>
                 <% } %>
                 <% if (chamado.status === 'resolvido' && chamado.data_conclusao) { %>
@@ -83,7 +92,7 @@
               <% } %>
 
               <% if (chamado.descricao) { %>
-                <p style="margin-top:16px;color:#3a5568;white-space:pre-wrap;"><%= chamado.descricao %></p>
+                <h3 class="ux-subtitle">Descrição do problema</h3><p class="ux-description" style="white-space:pre-wrap;"><%= chamado.descricao %></p>
               <% } %>
 
               <% if (chamado.solucao) { %>
@@ -94,8 +103,8 @@
               <% } %>
             </div>
 
-            <section class="table-card" id="anexos" style="padding:20px">
-              <h3>Fotos e documentos</h3>
+            <section class="table-card ux-section" id="anexos">
+              <h3>Fotos e documentos <span class="ux-muted">(<%= anexos.length %>)</span></h3>
               <% if (!anexos.length) { %><p>Nenhum anexo.</p><% } %>
               <div class="galeria-anexos">
                 <% anexos.forEach((arquivo) => {
@@ -123,8 +132,8 @@
               <% } %>
             </section>
 
-            <div class="table-card" style="padding:20px;">
-              <h3 style="margin:0 0 14px;">Histórico</h3>
+            <div class="table-card ux-section" id="historico">
+              <h3 style="margin:0 0 14px;">Histórico do atendimento</h3><p class="ux-muted">Registro das alterações, responsáveis e observações.</p>
               <div class="timeline">
                 <% historico.forEach((h) => { %>
                   <div class="timeline-item timeline-<%= h.tipo_evento %>">
@@ -139,7 +148,7 @@
 
               <% if (usuario.perfil === 'administrador') { %>
                 <form method="post" action="/chamados/<%= chamado.id %>/comentario" style="margin-top:16px;display:flex;gap:8px;">
-                  <input name="comentario" type="text" placeholder="Adicionar comentário..." required style="flex:1;min-height:40px;border-radius:8px;border:1px solid #cbd8e1;padding:0 12px;">
+                  <textarea name="comentario" aria-label="Comentário" rows="3" maxlength="10000" placeholder="Registrar observação do atendimento..." required style="flex:1;min-width:0;"></textarea>
                   <button type="submit" class="btn secondary">Comentar</button>
                 </form>
               <% } %>
@@ -147,23 +156,40 @@
           </div>
 
           <aside>
-            <% if (usuario.perfil === 'administrador' && chamado.status !== 'resolvido' && chamado.status !== 'cancelado') { %>
-              <div class="table-card" style="padding:18px;margin-bottom:18px;">
-                <h3 style="margin:0 0 12px;">Alterar situação</h3>
-                <form method="post" action="/chamados/<%= chamado.id %>/status" style="display:flex;flex-direction:column;gap:10px;">
-                  <select name="status">
-                    <option value="aberto" <%= chamado.status === 'aberto' ? 'selected' : '' %>>Em aberto</option>
-                    <option value="em_andamento" <%= chamado.status === 'em_andamento' ? 'selected' : '' %>>Em andamento</option>
-                    <option value="resolvido">Concluído</option>
-                    <option value="cancelado">Cancelado</option>
-                  </select>
-                  <label for="data-conclusao-status">Data real do serviço (obrigatória ao concluir)</label>
-                  <input id="data-conclusao-status" name="data_conclusao" type="date">
-                  <input name="responsavel_nome" type="text" placeholder="Atribuir responsável (opcional)" value="<%= chamado.responsavel_nome || '' %>">
-                  <textarea name="solucao" rows="3" placeholder="Solução (se for marcar como resolvido)"></textarea>
-                  <button type="submit" class="btn primary" style="width:100%;justify-content:center;">Salvar</button>
-                </form>
-              </div>
+            <% if(usuario.perfil==='administrador' && !encerrado){ %>
+              <section class="table-card ux-section ux-attendance" id="atendimento">
+                <h2>Gerenciar atendimento</h2><p class="ux-muted">Organize o serviço ou registre sua conclusão.</p>
+                <details open class="ux-action">
+                  <summary><%= chamado.status==='aberto'?'Iniciar atendimento':'Atualizar atendimento' %></summary>
+                  <form method="post" action="/chamados/<%= chamado.id %>/status" class="ux-action-form" data-prevent-double>
+                    <input type="hidden" name="status" value="em_andamento">
+                    <div class="form-group"><label for="responsavel-atendimento">Responsável</label><input id="responsavel-atendimento" name="responsavel_nome" maxlength="255" value="<%= chamado.responsavel_nome||'' %>" placeholder="Nome do técnico"></div>
+                    <div class="form-group"><label for="prevista-atendimento">Data prevista</label><input id="prevista-atendimento" name="data_prevista" type="date" value="<%= chamado.prevista_iso||'' %>"></div>
+                    <button type="submit" class="btn primary"><%= chamado.status==='aberto'?'Iniciar atendimento':'Salvar atendimento' %></button>
+                  </form>
+                </details>
+                <details class="ux-action ux-action-complete">
+                  <summary>Concluir chamado</summary>
+                  <form method="post" action="/chamados/<%= chamado.id %>/status" class="ux-action-form" data-prevent-double data-confirm="Confirmar a conclusão do chamado com os dados informados?">
+                    <input type="hidden" name="status" value="resolvido">
+                    <div class="form-group"><label for="data-real-conclusao">Data real do serviço *</label><input type="date" id="data-real-conclusao" name="data_conclusao" max="<%= hoje %>" required></div>
+                    <div class="form-group"><label for="solucao-final">Serviço realizado *</label><textarea id="solucao-final" name="solucao" rows="5" maxlength="10000" required placeholder="O que foi corrigido? Quais testes foram feitos?"></textarea></div>
+                    <div class="form-group"><label for="responsavel-conclusao">Responsável</label><input id="responsavel-conclusao" name="responsavel_nome" maxlength="255" value="<%= chamado.responsavel_nome||'' %>"></div>
+                    <p class="ux-muted">Se tiver fotos ou documentos, anexe-os na ficha. A conclusão ficará registrada no histórico.</p>
+                    <button class="btn ux-btn-green" type="submit">Confirmar conclusão</button>
+                  </form>
+                </details>
+                <details class="ux-action">
+                  <summary>Cancelar chamado</summary>
+                  <form method="post" action="/chamados/<%= chamado.id %>/status" class="ux-action-form" data-prevent-double data-confirm="Confirmar o cancelamento? O chamado permanecerá no histórico.">
+                    <input type="hidden" name="status" value="cancelado">
+                    <div class="form-group"><label for="motivo-cancelamento">Motivo do cancelamento *</label><textarea id="motivo-cancelamento" name="motivo" required rows="3" maxlength="10000" placeholder="Ex.: chamado duplicado"></textarea></div>
+                    <button class="btn ux-btn-cancel" type="submit">Confirmar cancelamento</button>
+                  </form>
+                </details>
+              </section>
+            <% } else { %>
+              <section class="table-card ux-section"><h2><%= encerrado?'Atendimento encerrado':'Acompanhar atendimento' %></h2><p class="ux-muted"><%= encerrado?'As informações e o histórico permanecem disponíveis para consulta.':'A equipe de manutenção poderá atualizar o andamento e concluir este chamado.' %></p><a href="/chamados/novo" class="btn secondary">Abrir outro chamado</a></section>
             <% } %>
 
             <% if (outrosDoEquipamento.length > 0) { %>
