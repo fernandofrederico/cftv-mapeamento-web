@@ -4,21 +4,30 @@ const { requireAuth, requireAdmin } = require('../middlewares/auth');
 const { getDatabasePool } = require('../config/database');
 
 const multer = require('multer');
+const { lerNovo, validarNovo, lerAtendimento, validarAtendimento, podeAlterar, correspondeBusca, tipoAnexo, hojeBrasil, STATUS, PRIORIDADES } = require('../services/chamados-fluxo');
 const router = express.Router();
-const receberArquivo = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 3 * 1024 * 1024, files: 1, fields: 256 },
-}).single('anexo');
-
+const upload = multer({ storage: multer.memoryStorage(), limits: {
+  fileSize: 3 * 1024 * 1024, files: 5, fields: 256, fieldSize: 32 * 1024, parts: 261
+}});
+function validarArquivos(arquivos) {
+  for (const arquivo of arquivos) {
+    arquivo.tipo = tipoAnexo(arquivo.buffer);
+    if (!arquivo.tipo) return 'Selecione somente arquivos JPG, PNG ou PDF.';
+  }
+  return null;
+}
 function receberAnexo(req, res, next) {
-  receberArquivo(req, res, (erro) => {
-    if (erro) return res.status(400).send('Envie um arquivo por vez, com até 3 MB.');
-    if (!req.file) return next();
-    const dados = req.file.buffer;
-    if (dados.subarray(0, 5).toString() === '%PDF-') req.file.tipo = 'application/pdf';
-    else if (dados.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) req.file.tipo = 'image/png';
-    else if (dados.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) req.file.tipo = 'image/jpeg';
-    else return res.status(400).send('Selecione uma foto JPG ou PNG ou um documento PDF.');
+  upload.single('anexo')(req, res, erro => {
+    if (erro) return res.status(400).send('Envie um arquivo de até 3 MB.');
+    const mensagem = validarArquivos(req.file ? [req.file] : []);
+    if (mensagem) return res.status(400).send(mensagem);
+    next();
+  });
+}
+function receberAnexosNovo(req, res, next) {
+  upload.array('anexo', 5)(req, res, erro => {
+    const mensagem = erro ? 'Envie até 5 arquivos JPG, PNG ou PDF, com até 3 MB cada.' : validarArquivos(req.files || []);
+    if (mensagem) return renderNovo(req,res,400,mensagem).catch(next);
     next();
   });
 }
@@ -147,20 +156,25 @@ function paraArrayDeIds(valor) {
   return []
     .concat(valor || [])
     .map(Number)
-    .filter(Number.isInteger);
+    .filter(id => Number.isSafeInteger(id) && id > 0)
+    .filter((id, i, ids) => ids.indexOf(id) === i);
 }
 
 router.get('/chamados', requireAuth, async (req, res, next) => {
   try {
     const pool = getDatabasePool();
 
-    const filtroStatus = req.query.status || '';
-    const filtroTipo = req.query.tipo || '';
+    const filtroStatus = ['pendentes', ...STATUS].includes(req.query.status) ? req.query.status : '';
+    const filtroTipo = ['conserto','preventiva'].includes(req.query.tipo) ? req.query.tipo : '';
+    const filtroPrioridade = PRIORIDADES.includes(req.query.prioridade) ? req.query.prioridade : '';
+    const busca = typeof req.query.q === 'string' ? req.query.q.trim().slice(0,150) : '';
+    const meus = req.query.meus === '1';
 
     const condicoes = [];
     const parametros = [];
 
-    if (filtroStatus) {
+    if (filtroStatus === 'pendentes') condicoes.push("c.status IN ('aberto','em_andamento')");
+    else if (filtroStatus) {
       condicoes.push('c.status = ?');
       parametros.push(filtroStatus);
     }
@@ -170,15 +184,17 @@ router.get('/chamados', requireAuth, async (req, res, next) => {
       parametros.push(filtroTipo);
     }
 
+    if (filtroPrioridade) { condicoes.push('c.prioridade = ?'); parametros.push(filtroPrioridade); }
+    if (meus) { condicoes.push('LOWER(c.aberto_por_email) = LOWER(?)'); parametros.push(req.session.usuario.email || ''); }
     const whereSql = condicoes.length ? `WHERE ${condicoes.join(' AND ')}` : '';
 
     const [chamadosBase] = await pool.query(
       `SELECT c.id, c.tipo, c.titulo, c.status, c.prioridade, c.equipamento_outro,
-              c.criado_em, c.atualizado_em, DATE_FORMAT(c.data_conclusao, '%d/%m/%Y') AS data_servico
+              c.criado_em, c.atualizado_em, c.aberto_por_nome, c.responsavel_nome, DATE_FORMAT(c.data_prevista, '%d/%m/%Y') AS prevista_br, DATE_FORMAT(c.data_conclusao, '%d/%m/%Y') AS data_servico
        FROM chamados AS c
        ${whereSql}
        ORDER BY (c.status = 'resolvido' OR c.status = 'cancelado'),
-                (c.prioridade = 'urgente') DESC,
+                CASE WHEN c.status IN ('aberto','em_andamento') THEN FIELD(c.prioridade,'urgente','alta','media','baixa') ELSE 0 END,
                 c.criado_em DESC`,
       parametros
     );
@@ -223,7 +239,7 @@ router.get('/chamados', requireAuth, async (req, res, next) => {
       ).length,
     };
 
-    const chamados = chamadosBase.map((c) => {
+    const chamados = chamadosBase.filter(c => correspondeBusca(busca,c,equipamentosPorChamado.get(c.id)||[])).map((c) => {
       const itens = equipamentosPorChamado.get(c.id) || [];
       return {
         ...c,
@@ -240,7 +256,7 @@ router.get('/chamados', requireAuth, async (req, res, next) => {
       recorrentes,
       indicadores,
       filtroStatus,
-      filtroTipo,
+      filtroTipo, filtroPrioridade, busca, meus,
       erro: null,
     });
   } catch (erro) {
@@ -248,69 +264,40 @@ router.get('/chamados', requireAuth, async (req, res, next) => {
   }
 });
 
-router.get('/chamados/novo', requireAuth, async (req, res, next) => {
+async function renderNovo(req,res,status=200,erro=null) {
+  const {caixas,cameras}=await buscarListasDeApoio(getDatabasePool());
+  return res.status(status).render('chamado-novo',{
+    titulo:'Novo chamado',usuario:req.session.usuario,caixas,cameras,erro,
+    formulario:lerNovo(req.body,req.session.usuario.perfil==='administrador'),hoje:hojeBrasil()
+  });
+}
+router.get('/chamados/novo', requireAuth, (req,res,next)=>renderNovo(req,res).catch(next));
+
+router.post('/chamados', requireAuth, receberAnexosNovo, async (req,res,next)=>{
   try {
-    const pool = getDatabasePool();
-    const { caixas, cameras } = await buscarListasDeApoio(pool);
-
-    return res.render('chamado-novo', {
-      titulo: 'Novo chamado',
-      usuario: req.session.usuario,
-      caixas,
-      cameras,
-      erro: null,
-    });
-  } catch (erro) {
-    return next(erro);
-  }
-});
-
-router.post('/chamados', requireAuth, receberAnexo, async (req, res, next) => {
-  try {
-    const tipo = req.body.tipo === 'preventiva' ? 'preventiva' : 'conserto';
-    const titulo = String(req.body.titulo || '').trim();
-    const descricao = String(req.body.descricao || '').trim();
-    const prioridade = ['baixa', 'media', 'alta', 'urgente'].includes(req.body.prioridade)
-      ? req.body.prioridade
-      : 'media';
-
-    const caixaIds = paraArrayDeIds(req.body.caixa_ids);
-    const cameraIds = paraArrayDeIds(req.body.camera_ids);
-    const equipamentoOutro = String(req.body.equipamento_outro || '').trim() || null;
-
-    const administrador = req.session.usuario.perfil === 'administrador';
-    const dataPrevista = administrador ? req.body.data_prevista || null : null;
-    const responsavelNome = administrador ? String(req.body.responsavel_nome || '').trim() || null : null;
-
-    const jaConcluido = administrador && req.body.ja_concluido === 'on';
-    const solucao = jaConcluido ? String(req.body.solucao || '').trim() || null : null;
-    if (jaConcluido && !dataValida(req.body.data_conclusao)) {
-      return res.status(400).send('Informe a data real do serviço concluído.');
-    }
-    const dataConclusao = jaConcluido ? req.body.data_conclusao : null;
-    const statusInicial = jaConcluido ? 'resolvido' : 'aberto';
-
-    if (!titulo || (caixaIds.length === 0 && cameraIds.length === 0 && !equipamentoOutro)) {
-      const pool = getDatabasePool();
-      const { caixas, cameras } = await buscarListasDeApoio(pool);
-
-      return res.status(400).render('chamado-novo', {
-        titulo: 'Novo chamado',
-        usuario: req.session.usuario,
-        caixas,
-        cameras,
-        erro: 'Informe um título e pelo menos um equipamento (caixa, câmera ou outro).',
-      });
-    }
-
+    const f=lerNovo(req.body,req.session.usuario.perfil==='administrador');
+    const mensagem=validarNovo(f);
+    if(mensagem) return await renderNovo(req,res,400,mensagem);
+    const {tipo,titulo,descricao,prioridade,caixaIds,cameraIds,jaConcluido,statusInicial}=f;
+    const equipamentoOutro=f.equipamentoOutro||null;
+    const dataPrevista=f.dataPrevista||null;
+    const responsavelNome=f.responsavelNome||null;
+    const solucao=f.solucao||null;
+    const dataConclusao=f.dataConclusao||null;
     const pool = getDatabasePool();
     const ator = req.session.usuario;
 
-    if (req.file) await prepararTabelaAnexos(pool);
+    const arquivos=req.files||[];
+    if (arquivos.length) await prepararTabelaAnexos(pool);
     const conexao = await pool.getConnection();
     let chamadoId;
     try {
       await conexao.beginTransaction();
+      for (const [tabela,selecionados] of [['caixas',caixaIds],['cameras',cameraIds]]) {
+        if (!selecionados.length) continue;
+        const [validos]=await conexao.query('SELECT id FROM '+tabela+' WHERE id IN (?)',[selecionados]);
+        if(validos.length!==selecionados.length){await conexao.rollback();return await renderNovo(req,res,400,'Um equipamento selecionado não está mais disponível. Confira a seleção.');}
+      }
       const [resultado] = await conexao.query(
         `INSERT INTO chamados
            (tipo, titulo, descricao, equipamento_outro,
@@ -350,7 +337,7 @@ router.post('/chamados', requireAuth, receberAnexo, async (req, res, next) => {
          VALUES (?, 'criacao', ?, ?, ?)`,
         [chamadoId, descricaoEventoInicial, ator.nome, ator.email]
       );
-      if (req.file) await salvarAnexo(conexao, chamadoId, req.file, ator.nome);
+      for (const arquivo of arquivos) await salvarAnexo(conexao, chamadoId, arquivo, ator.nome);
       await conexao.commit();
     } catch (erro) {
       await conexao.rollback();
@@ -359,7 +346,7 @@ router.post('/chamados', requireAuth, receberAnexo, async (req, res, next) => {
       conexao.release();
     }
 
-    return res.redirect(`/chamados/${chamadoId}`);
+    return res.redirect(`/chamados/${chamadoId}?resultado=${jaConcluido?'concluido':'aberto'}`);
   } catch (erro) {
     return next(erro);
   }
@@ -375,7 +362,7 @@ router.get('/chamados/:id', requireAuth, async (req, res, next) => {
 
     const pool = getDatabasePool();
 
-    const [linhas] = await pool.query("SELECT *, DATE_FORMAT(data_conclusao, '%Y-%m-%d') AS data_servico_iso, DATE_FORMAT(data_conclusao, '%d/%m/%Y') AS data_servico_br FROM chamados WHERE id = ?", [id]);
+    const [linhas] = await pool.query("SELECT *, DATE_FORMAT(data_prevista, '%Y-%m-%d') AS prevista_iso, DATE_FORMAT(data_prevista, '%d/%m/%Y') AS prevista_br, DATE_FORMAT(data_conclusao, '%Y-%m-%d') AS data_servico_iso, DATE_FORMAT(data_conclusao, '%d/%m/%Y') AS data_servico_br FROM chamados WHERE id = ?", [id]);
     const chamadoBase = linhas[0];
 
     if (!chamadoBase) {
@@ -386,7 +373,7 @@ router.get('/chamados/:id', requireAuth, async (req, res, next) => {
         recorrentes: [],
         indicadores: { abertos: 0, emAndamento: 0, resolvidos: 0, preventivasPendentes: 0 },
         filtroStatus: '',
-        filtroTipo: '',
+        filtroTipo: '', filtroPrioridade: '', busca: '', meus: false,
         erro: 'Chamado não encontrado.',
       });
     }
@@ -446,7 +433,9 @@ router.get('/chamados/:id', requireAuth, async (req, res, next) => {
       historico,
       outrosDoEquipamento,
       rotulosStatus: RESPOSTA_STATUS,
-      erro: null,
+      hoje: hojeBrasil(),
+      mensagem: typeof req.query.resultado==='string' ? ({aberto:'Chamado aberto com sucesso. Anote o número para acompanhar.',concluido:'Manutenção concluída e registrada no histórico.',atualizado:'Atendimento atualizado.',cancelado:'Chamado cancelado. O motivo foi registrado no histórico.',comentario:'Comentário registrado.',data:'Data do serviço corrigida.'})[req.query.resultado] || null : null,
+      erro: typeof req.query.erro==='string' && req.query.erro==='atendimento' ? 'Não foi possível salvar. Confira a situação, a data e os campos obrigatórios. Chamados encerrados não podem ser alterados.' : null,
     });
   } catch (erro) {
     return next(erro);
@@ -478,7 +467,7 @@ router.post('/chamados/:id/data-servico', requireAdmin, async (req, res) => {
       );
     }
     await conexao.commit();
-    return res.redirect('/chamados/' + chamado.id);
+    return res.redirect('/chamados/' + chamado.id + '?resultado=data');
   } catch (erro) {
     await conexao.rollback();
     throw erro;
@@ -492,7 +481,7 @@ router.post('/chamados/:id/comentario', requireAdmin, async (req, res, next) => 
     const id = Number(req.params.id);
     const comentario = String(req.body.comentario || '').trim();
 
-    if (!Number.isInteger(id) || !comentario) {
+    if (!Number.isInteger(id) || !comentario || comentario.length > 10000) {
       return res.redirect(`/chamados/${id}`);
     }
 
@@ -505,60 +494,48 @@ router.post('/chamados/:id/comentario', requireAdmin, async (req, res, next) => 
       [id, comentario, ator.nome, ator.email]
     );
 
-    return res.redirect(`/chamados/${id}`);
+    return res.redirect(`/chamados/${id}?resultado=comentario#historico`);
   } catch (erro) {
     return next(erro);
   }
 });
 
-router.post('/chamados/:id/status', requireAdmin, async (req, res, next) => {
+router.post('/chamados/:id/status', requireAdmin, async (req,res,next)=>{
+  let conexao;
+  const id=Number(req.params.id);
+  if(!Number.isSafeInteger(id)||id<1) return res.sendStatus(400);
+  const f=lerAtendimento(req.body);
+  if(validarAtendimento(f)) return res.redirect('/chamados/'+id+'?erro=atendimento#atendimento');
   try {
-    const id = Number(req.params.id);
-    const novoStatus = req.body.status;
-    const solucao = String(req.body.solucao || '').trim();
-    const responsavelNome = String(req.body.responsavel_nome || '').trim();
-
-    if (!Number.isInteger(id) || !RESPOSTA_STATUS[novoStatus]) {
-      return res.redirect(`/chamados/${id}`);
+    conexao=await getDatabasePool().getConnection();
+    await conexao.beginTransaction();
+    const [linhas]=await conexao.query('SELECT id,status,responsavel_nome,responsavel_email FROM chamados WHERE id=? FOR UPDATE',[id]);
+    if(!linhas[0]||!podeAlterar(linhas[0].status)){
+      await conexao.rollback();
+      return linhas[0]?res.redirect('/chamados/'+id+'?erro=atendimento'):res.sendStatus(404);
     }
-
-    const pool = getDatabasePool();
-    const ator = req.session.usuario;
-
-    const campos = ['status = ?'];
-    const valores = [novoStatus];
-
-    if (responsavelNome) {
-      campos.push('responsavel_nome = ?', 'responsavel_email = ?');
-      valores.push(responsavelNome, ator.email);
+    const anterior=linhas[0], ator=req.session.usuario;
+    const campos=['status = ?'], valores=[f.status];
+    if(Object.hasOwn(req.body,'responsavel_nome')){
+      campos.push('responsavel_nome = ?','responsavel_email = ?');
+      valores.push(f.responsavel||null,f.responsavel===anterior.responsavel_nome?anterior.responsavel_email:f.responsavel===ator.nome?ator.email:null);
     }
-
-    if (novoStatus === 'resolvido') {
-      campos.push('data_conclusao = NOW()');
-      if (solucao) {
-        campos.push('solucao = ?');
-        valores.push(solucao);
-      }
-    }
-
-    valores.push(id);
-
-    await pool.query(`UPDATE chamados SET ${campos.join(', ')} WHERE id = ?`, valores);
-
-    const descricaoEvento = solucao
-      ? `Status alterado para "${RESPOSTA_STATUS[novoStatus]}". Solução registrada: ${solucao}`
-      : `Status alterado para "${RESPOSTA_STATUS[novoStatus]}".`;
-
-    await pool.query(
-      `INSERT INTO chamados_historico (chamado_id, tipo_evento, descricao, autor_nome, autor_email)
-       VALUES (?, 'status', ?, ?, ?)`,
-      [id, descricaoEvento, ator.nome, ator.email]
-    );
-
-    return res.redirect(`/chamados/${id}`);
-  } catch (erro) {
+    if(Object.hasOwn(req.body,'data_prevista')) { campos.push('data_prevista = ?');valores.push(f.prevista||null); }
+    if(f.status==='resolvido'){campos.push('data_conclusao = ?','solucao = ?');valores.push(f.data,f.solucao);}
+    await conexao.query('UPDATE chamados SET '+campos.join(', ')+' WHERE id = ?',[...valores,id]);
+    let evento='Atendimento atualizado: '+RESPOSTA_STATUS[f.status]+'.';
+    if(f.responsavel)evento+=' Responsável: '+f.responsavel+'.';
+    if(f.prevista)evento+=' Data prevista: '+f.prevista+'.';
+    if(f.status==='resolvido')evento+=' Data real do serviço: '+f.data+'. Solução: '+f.solucao;
+    if(f.status==='cancelado')evento+=' Motivo: '+f.motivo;
+    await conexao.query("INSERT INTO chamados_historico (chamado_id,tipo_evento,descricao,autor_nome,autor_email) VALUES (?, 'status', ?, ?, ?)",[id,evento,ator.nome,ator.email]);
+    await conexao.commit();
+    const resultado=f.status==='resolvido'?'concluido':f.status==='cancelado'?'cancelado':'atualizado';
+    return res.redirect('/chamados/'+id+'?resultado='+resultado);
+  } catch(erro){
+    if(conexao)await conexao.rollback().catch(()=>{});
     return next(erro);
-  }
+  } finally{if(conexao)conexao.release();}
 });
 
 router.post('/chamados/:id/anexos', requireAdmin, receberAnexo, async (req, res) => {
