@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><%= titulo %> | CFTV Mapeamento</title>
   <link rel="stylesheet" href="/css/app-shell.css?v=<%= assetVersion %>">
+  <link rel="stylesheet" href="/css/chamados-experiencia.css?v=<%= assetVersion %>">
 </head>
 <body>
   <div class="app-shell">
     <%- include('partials/sidebar', { active: 'chamados', usuario: usuario }) %>
 
-    <main class="main">
+    <main class="main chamado-ux">
       <header class="topbar">
         <div>
           <p class="eyebrow">Manutenção</p>
-          <h1>Chamados</h1>
+          <h1>Central de manutenção</h1><p class="ux-muted">Acompanhe solicitações, prioridades e serviços concluídos.</p>
         </div>
         <a href="/chamados/novo" class="btn primary" style="margin-left:auto;">+ Abrir chamado</a>
       </header>
@@ -58,8 +59,8 @@
         </section>
 
         <% if (recorrentes.length > 0) { %>
-          <section class="recorrentes-card">
-            <h3>⚠ Equipamentos com problemas recorrentes</h3>
+          <details class="recorrentes-card ux-recurrence">
+            <summary>Equipamentos com problemas recorrentes (<%= recorrentes.length %>)</summary>
             <p>Equipamentos com mais de um chamado registrado — candidatos a revisão mais profunda ou troca.</p>
             <div class="recorrentes-grid">
               <% recorrentes.forEach((r) => { %>
@@ -69,35 +70,40 @@
                 </div>
               <% }); %>
             </div>
-          </section>
+          </details>
         <% } %>
 
-        <form method="get" action="/chamados" class="filtros-chamados">
-          <select name="status">
-            <option value="">Todas as situações</option>
+        <nav class="ux-tabs" aria-label="Situação dos chamados"><% for(const [v,l] of [['','Todos'],['pendentes','Pendentes'],['aberto','Em aberto'],['em_andamento','Em andamento'],['resolvido','Concluídos'],['cancelado','Cancelados']]){ %><a class="<%= filtroStatus===v?'active':'' %>" href="/chamados<%= v?'?status='+v:'' %>" <%= filtroStatus===v?'aria-current=page':'' %>><%= l %></a><% } %></nav>
+        <form method="get" action="/chamados" class="filtros-chamados ux-filters">
+          <input type="search" name="q" value="<%= busca %>" aria-label="Buscar chamados" placeholder="Buscar número, título ou equipamento...">
+          <select name="status" aria-label="Situação">
+            <option value="">Todas as situações</option><option value="pendentes" <%= filtroStatus==='pendentes'?'selected':'' %>>Pendentes</option>
             <option value="aberto" <%= filtroStatus === 'aberto' ? 'selected' : '' %>>Em aberto</option>
             <option value="em_andamento" <%= filtroStatus === 'em_andamento' ? 'selected' : '' %>>Em andamento</option>
             <option value="resolvido" <%= filtroStatus === 'resolvido' ? 'selected' : '' %>>Concluído</option>
             <option value="cancelado" <%= filtroStatus === 'cancelado' ? 'selected' : '' %>>Cancelado</option>
           </select>
-          <select name="tipo">
+          <select name="tipo" aria-label="Tipo">
             <option value="">Todos os tipos</option>
             <option value="conserto" <%= filtroTipo === 'conserto' ? 'selected' : '' %>>Conserto</option>
             <option value="preventiva" <%= filtroTipo === 'preventiva' ? 'selected' : '' %>>Preventiva</option>
           </select>
-          <button class="btn secondary">Aplicar filtros</button>
-          <% if (filtroStatus || filtroTipo) { %>
+          <select name="prioridade" aria-label="Prioridade"><option value="">Todas as prioridades</option><% for(const [v,l] of [['baixa','Baixa'],['media','Média'],['alta','Alta'],['urgente','Urgente']]){ %><option value="<%= v %>" <%= filtroPrioridade===v?'selected':'' %>><%= l %></option><% } %></select>
+          <label class="ux-meus"><input type="checkbox" name="meus" value="1" <%= meus?'checked':'' %>> Abertos por mim</label>
+          <button class="btn primary">Filtrar</button>
+          <% if (filtroStatus || filtroTipo || filtroPrioridade || busca || meus) { %>
             <a href="/chamados" class="btn secondary">Limpar filtros</a>
           <% } %>
         </form>
 
+        <p class="ux-result-count"><strong><%= chamados.length %></strong> chamado(s) encontrado(s)</p>
         <% if (chamados.length === 0) { %>
           <div class="empty-state">
             <h3>Nenhum chamado encontrado</h3>
-            <p>Ajuste os filtros ou cadastre um novo chamado.</p>
+            <p>Ajuste os filtros ou cadastre um novo chamado.</p><a href="/chamados/novo" class="btn primary">Abrir chamado</a>
           </div>
         <% } else { %>
-          <div class="table-card">
+          <div class="table-card ux-ticket-table">
             <table>
               <thead>
                 <tr>
@@ -106,23 +112,23 @@
                   <th>Título</th>
                   <th>Equipamento</th>
                   <th>Prioridade</th>
-                  <th>Registrado em</th><th>Serviço concluído em</th>
+                  <th>Responsável</th><th>Registrado em</th><th>Serviço concluído em</th><th>Ação</th>
                 </tr>
               </thead>
               <tbody>
                 <% chamados.forEach((c) => { %>
-                  <tr class="linha-chamado" onclick="window.location='/chamados/<%= c.id %>'">
-                    <td>#<%= c.id %></td>
-                    <td>
+                  <tr class="linha-chamado">
+                    <td data-label="Número">#<%= c.id %></td>
+                    <td data-label="Situação">
                       <span class="tag-status tag-status-<%= c.status %>"><%= c.status_rotulo %></span>
                     </td>
-                    <td><a href="/chamados/<%= c.id %>"><%= c.titulo %></a></td>
-                    <td><%= c.equipamento %></td>
-                    <td>
+                    <td data-label="Chamado"><a class="ux-ticket-title" href="/chamados/<%= c.id %>"><%= c.titulo %></a><small class="ux-muted ux-block"><%= c.tipo==='preventiva'?'Preventiva':'Corretiva' %><%= c.aberto_por_nome?' · '+c.aberto_por_nome:'' %></small></td>
+                    <td data-label="Equipamento"><%= c.equipamento %></td>
+                    <td data-label="Prioridade">
                       <span class="tag-prioridade tag-prioridade-<%= c.prioridade %>"><%= c.prioridade_rotulo %></span>
                     </td>
-                    <td><%= new Date(c.criado_em).toLocaleDateString('pt-BR') %></td>
-                    <td><%= c.status === 'resolvido' && c.data_servico ? c.data_servico : '—' %></td>
+                    <td data-label="Responsável"><%= c.responsavel_nome||'Não atribuído' %><% if(c.prevista_br && ['aberto','em_andamento'].includes(c.status)){ %><small class="ux-block ux-muted">Previsto: <%= c.prevista_br %></small><% } %></td><td data-label="Abertura"><%= new Date(c.criado_em).toLocaleDateString('pt-BR') %></td>
+                    <td data-label="Conclusão"><%= c.status === 'resolvido' && c.data_servico ? c.data_servico : '—' %></td><td data-label="Ação"><a class="btn secondary ux-small" href="/chamados/<%= c.id %>"><%= usuario.perfil==='administrador'&&['aberto','em_andamento'].includes(c.status)?'Atender':'Ver detalhes' %></a></td>
                   </tr>
                 <% }); %>
               </tbody>
